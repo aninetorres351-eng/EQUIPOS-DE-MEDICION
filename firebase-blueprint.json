@@ -291,6 +291,83 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable movement and audit trail entry for equipment lifecycle events.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "allowedEmails": {
+          "type": "array"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "action": {
+          "type": "string",
+          "enum": ["CREACION", "EDICION", "CALIBRACION", "ASIGNACION", "DEVOLUCION", "ELIMINACION", "IMPORTACION"]
+        },
+        "equipmentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "codigoSical": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "equipmentDescription": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "timestampIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "allowedEmails",
+        "actorUid",
+        "actorEmail",
+        "actorName",
+        "action",
+        "equipmentId",
+        "codigoSical",
+        "equipmentDescription",
+        "details",
+        "timestampIso",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -317,6 +394,10 @@
     "/workspaces/{workspaceId}/personnel/{personnelId}": {
       "schema": { "$ref": "#/entities/Personnel" },
       "description": "Shared personnel directory records"
+    },
+    "/workspaces/{workspaceId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable movement audit history for equipment operations"
     }
   }
 }

@@ -15,6 +15,8 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  AuditAction,
+  AuditLogEntry,
   EquipmentItem,
   EstadoActual,
   FrecuenciaCalibracion,
@@ -50,6 +52,9 @@ export const BLUEPRINT_MAX = {
   columna: 40,
   displayName: 160,
   email: 254,
+  equipmentId: 128,
+  auditDetails: 1000,
+  timestampIso: 40,
 } as const;
 
 export type TeamRole = 'ADMIN' | 'EDITOR' | 'VIEWER';
@@ -205,28 +210,46 @@ export function isBootstrapAdminUser(user: User | null): boolean {
 export async function initializeUserAndCheckAccess(user: User): Promise<{
   authorized: boolean;
   role: TeamRole | null;
+  displayName: string;
   workspace: WorkspaceDoc | null;
   accessRequest: AccessRequestDoc | null;
 }> {
   const emailLower = normalizeEmail(user.email || '');
   const isAdmin = isBootstrapAdminUser(user);
 
-  // 1. Ensure user profile doc exists
+  // 1. Check authorizedUsers first (if not Admin) so we know their Admin-assigned name
+  let authMember: AuthorizedMemberDoc | null = null;
+  if (!isAdmin && emailLower) {
+    const authPath = `authorizedUsers/${emailLower}`;
+    try {
+      const authSnap = await getDoc(doc(db, 'authorizedUsers', emailLower));
+      if (authSnap.exists()) {
+        authMember = authSnap.data() as AuthorizedMemberDoc;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, authPath);
+    }
+  }
+
+  const resolvedDisplayName = clampStr(
+    authMember?.displayName ||
+      user.displayName ||
+      (isAdmin ? 'Administradora SEPCON' : user.email || 'Usuario'),
+    BLUEPRINT_MAX.displayName
+  );
+
+  // 2. Ensure user profile doc exists
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
   try {
     const existingUserSnap = await getDoc(userRef);
-    const displayName = clampStr(
-      user.displayName || user.email || 'Usuario',
-      BLUEPRINT_MAX.displayName
-    );
     const photoURL = clampStr(user.photoURL || '', 500);
 
     if (!existingUserSnap.exists()) {
       await setDoc(userRef, {
         uid: user.uid,
         email: clampStr(user.email || emailLower, BLUEPRINT_MAX.email),
-        displayName,
+        displayName: resolvedDisplayName,
         photoURL,
         role: isAdmin ? 'ADMIN' : 'MEMBER',
         createdAt: serverTimestamp(),
@@ -234,7 +257,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
       });
     } else {
       await updateDoc(userRef, {
-        displayName,
+        displayName: resolvedDisplayName,
         photoURL,
         updatedAt: serverTimestamp(),
       });
@@ -243,7 +266,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
     handleFirestoreError(error, OperationType.WRITE, userPath);
   }
 
-  // 2. If Admin, ensure shared SEPCON workspace exists
+  // 3. If Admin, ensure shared SEPCON workspace exists
   const wsPath = `workspaces/${WORKSPACE_ID}`;
   const wsRef = doc(db, 'workspaces', WORKSPACE_ID);
 
@@ -266,6 +289,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
         return {
           authorized: true,
           role: 'ADMIN',
+          displayName: resolvedDisplayName,
           workspace: initialWorkspace,
           accessRequest: null,
         };
@@ -274,6 +298,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
       return {
         authorized: true,
         role: 'ADMIN',
+        displayName: resolvedDisplayName,
         workspace: {
           ...data,
           allowedEmails: ensureAllowedEmailsList(data.allowedEmails || []),
@@ -286,18 +311,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
     }
   }
 
-  // 3. For teammates: check authorizedUsers/{emailLower}
-  const authPath = `authorizedUsers/${emailLower}`;
-  let authMember: AuthorizedMemberDoc | null = null;
-  try {
-    const authSnap = await getDoc(doc(db, 'authorizedUsers', emailLower));
-    if (authSnap.exists()) {
-      authMember = authSnap.data() as AuthorizedMemberDoc;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, authPath);
-  }
-
+  // 4. For teammates: verify workspace membership
   if (authMember) {
     try {
       const wsSnap = await getDoc(wsRef);
@@ -314,6 +328,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
           return {
             authorized: true,
             role: effectiveRole,
+            displayName: resolvedDisplayName,
             workspace: {
               ...wsData,
               allowedEmails: allowed,
@@ -328,13 +343,14 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
     }
   }
 
-  // 4. Not yet authorized -> check existing access request
+  // 5. Not yet authorized -> check existing access request
   const reqPath = `accessRequests/${user.uid}`;
   try {
     const reqSnap = await getDoc(doc(db, 'accessRequests', user.uid));
     return {
       authorized: false,
       role: null,
+      displayName: resolvedDisplayName,
       workspace: null,
       accessRequest: reqSnap.exists()
         ? (reqSnap.data() as AccessRequestDoc)
@@ -513,6 +529,198 @@ export function subscribeToAccessRequests(
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
+}
+
+const VALID_AUDIT_ACTIONS: AuditAction[] = [
+  'CREACION',
+  'EDICION',
+  'CALIBRACION',
+  'ASIGNACION',
+  'DEVOLUCION',
+  'ELIMINACION',
+  'IMPORTACION',
+];
+
+export function subscribeToAuditLogs(
+  userEmail: string,
+  isAdmin: boolean,
+  onUpdate: (logs: AuditLogEntry[]) => void
+): Unsubscribe {
+  const path = `workspaces/${WORKSPACE_ID}/auditLogs`;
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'auditLogs');
+  const q = isAdmin
+    ? query(colRef, where('workspaceId', '==', WORKSPACE_ID))
+    : query(
+        colRef,
+        where('workspaceId', '==', WORKSPACE_ID),
+        where('allowedEmails', 'array-contains', normalizeEmail(userEmail))
+      );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: AuditLogEntry[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        const rawAction = String(data.action || 'EDICION').toUpperCase();
+        const action: AuditAction = VALID_AUDIT_ACTIONS.includes(
+          rawAction as AuditAction
+        )
+          ? (rawAction as AuditAction)
+          : 'EDICION';
+        return {
+          id: d.id,
+          actorUid: String(data.actorUid || ''),
+          actorEmail: String(data.actorEmail || ''),
+          actorName: String(data.actorName || ''),
+          action,
+          equipmentId: String(data.equipmentId || ''),
+          codigoSical: String(data.codigoSical || ''),
+          equipmentDescription: String(data.equipmentDescription || ''),
+          details: String(data.details || ''),
+          timestampIso: String(data.timestampIso || ''),
+        };
+      });
+      list.sort((a, b) => b.timestampIso.localeCompare(a.timestampIso));
+      onUpdate(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function logEquipmentAuditEvent(params: {
+  actorUid: string;
+  actorEmail: string;
+  actorName: string;
+  action: AuditAction;
+  equipmentId: string;
+  codigoSical: string;
+  equipmentDescription: string;
+  details: string;
+  allowedEmails: string[];
+}): Promise<void> {
+  const logId = sanitizeDocId(
+    `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    'log'
+  );
+  const path = `workspaces/${WORKSPACE_ID}/auditLogs/${logId}`;
+  const cleanEmail = clampStr(
+    normalizeEmail(params.actorEmail) || 'usuario@sepcon.local',
+    BLUEPRINT_MAX.email
+  );
+  const cleanName =
+    clampStr(params.actorName.trim(), BLUEPRINT_MAX.displayName) || cleanEmail;
+  const cleanDetails =
+    clampStr(params.details.trim(), BLUEPRINT_MAX.auditDetails) ||
+    'Movimiento registrado';
+  const timestampIso = new Date().toISOString().slice(0, BLUEPRINT_MAX.timestampIso);
+
+  try {
+    await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'auditLogs', logId), {
+      workspaceId: WORKSPACE_ID,
+      allowedEmails: ensureAllowedEmailsList(params.allowedEmails),
+      actorUid: params.actorUid,
+      actorEmail: cleanEmail,
+      actorName: cleanName,
+      action: params.action,
+      equipmentId: clampStr(params.equipmentId, BLUEPRINT_MAX.equipmentId),
+      codigoSical: clampStr(
+        params.codigoSical || 'SIN CÓDIGO',
+        BLUEPRINT_MAX.codigoSical
+      ),
+      equipmentDescription: clampStr(
+        params.equipmentDescription,
+        BLUEPRINT_MAX.descripcion
+      ),
+      details: cleanDetails,
+      timestampIso,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+const AUDIT_FIELD_LABELS: Array<{ key: keyof EquipmentItem; label: string }> = [
+  { key: 'codigoSical', label: 'Código SICAL' },
+  { key: 'descripcion', label: 'Descripción' },
+  { key: 'tipo', label: 'Tipo' },
+  { key: 'unidad', label: 'Unidad' },
+  { key: 'cantidad', label: 'Cantidad' },
+  { key: 'serie', label: 'Serie' },
+  { key: 'marca', label: 'Marca' },
+  { key: 'modelo', label: 'Modelo' },
+  { key: 'frecuenciaCalibracion', label: 'Frecuencia' },
+  { key: 'fechaCalibracion', label: 'Fecha Calibración' },
+  { key: 'vencimientoCalibracion', label: 'Vencimiento' },
+  { key: 'estadoActual', label: 'Estado' },
+  { key: 'estadoActual2', label: 'Estado 2' },
+  { key: 'certificado', label: 'Certificado' },
+  { key: 'grEnvio', label: 'GR Envío' },
+  { key: 'fechaEnvio', label: 'Fecha Envío' },
+  { key: 'grRecepcion', label: 'GR Recepción' },
+  { key: 'fechaRecepcion', label: 'Fecha Recepción' },
+  { key: 'ubicacionActual', label: 'Ubicación' },
+  { key: 'dni', label: 'DNI' },
+  { key: 'nombreApellido', label: 'Responsable' },
+  { key: 'cargo', label: 'Cargo' },
+  { key: 'area', label: 'Área' },
+  { key: 'fechaAsignacion', label: 'Fecha Asignación' },
+  { key: 'contenedor', label: 'Contenedor' },
+  { key: 'estante', label: 'Estante' },
+  { key: 'letra', label: 'Letra' },
+  { key: 'columna', label: 'Columna' },
+];
+
+export function classifyEquipmentChange(
+  prev: EquipmentItem,
+  next: EquipmentItem
+): { action: AuditAction; details: string } | null {
+  const diffs: string[] = [];
+  const changedKeys = new Set<keyof EquipmentItem>();
+
+  for (const { key, label } of AUDIT_FIELD_LABELS) {
+    const oldVal = String(prev[key] ?? '').trim();
+    const newVal = String(next[key] ?? '').trim();
+    if (oldVal !== newVal) {
+      changedKeys.add(key);
+      diffs.push(`${label}: "${oldVal || '—'}" → "${newVal || '—'}"`);
+    }
+  }
+
+  if (diffs.length === 0) return null;
+
+  const hadAssignee =
+    prev.dni.trim() !== '' || prev.nombreApellido.trim() !== '';
+  const hasAssignee =
+    next.dni.trim() !== '' || next.nombreApellido.trim() !== '';
+
+  let action: AuditAction = 'EDICION';
+
+  if (!hadAssignee && hasAssignee) {
+    action = 'ASIGNACION';
+  } else if (hadAssignee && !hasAssignee) {
+    action = 'DEVOLUCION';
+  } else if (
+    changedKeys.has('dni') ||
+    changedKeys.has('nombreApellido')
+  ) {
+    action = 'ASIGNACION';
+  } else if (
+    changedKeys.has('fechaCalibracion') ||
+    changedKeys.has('vencimientoCalibracion') ||
+    changedKeys.has('estadoActual') ||
+    changedKeys.has('certificado') ||
+    changedKeys.has('frecuenciaCalibracion')
+  ) {
+    action = 'CALIBRACION';
+  }
+
+  const summary = diffs.slice(0, 8).join(' | ');
+  const suffix = diffs.length > 8 ? ` (+${diffs.length - 8} campos más)` : '';
+  return {
+    action,
+    details: `${summary}${suffix}`,
+  };
 }
 
 export async function saveEquipmentToFirestore(
@@ -738,7 +946,8 @@ async function syncAllowedEmailsAcrossWorkspace(
   nextAllowedEmails: string[],
   nextEditorEmails: string[],
   equipmentIds: string[],
-  personnelIds: string[]
+  personnelIds: string[],
+  auditLogIds: string[]
 ): Promise<void> {
   const cleanAllowed = ensureAllowedEmailsList(nextAllowedEmails);
   const cleanEditors = ensureAllowedEmailsList(nextEditorEmails);
@@ -776,6 +985,14 @@ async function syncAllowedEmailsAcrossWorkspace(
       })
     );
   });
+  auditLogIds.forEach((id) => {
+    const safeId = sanitizeDocId(id, 'log');
+    ops.push((b) =>
+      b.update(doc(db, 'workspaces', WORKSPACE_ID, 'auditLogs', safeId), {
+        allowedEmails: cleanAllowed,
+      })
+    );
+  });
 
   if (ops.length > 0) {
     await commitInChunks(
@@ -794,6 +1011,7 @@ export async function addOrUpdateAuthorizedMember(params: {
   currentWorkspace: WorkspaceDoc;
   equipmentIds: string[];
   personnelIds: string[];
+  auditLogIds?: string[];
   requestUidToApprove?: string;
 }): Promise<void> {
   const emailLower = normalizeEmail(params.email);
@@ -846,7 +1064,8 @@ export async function addOrUpdateAuthorizedMember(params: {
     nextAllowed,
     Array.from(editorsSet),
     params.equipmentIds,
-    params.personnelIds
+    params.personnelIds,
+    params.auditLogIds || []
   );
 
   if (params.requestUidToApprove) {
@@ -867,6 +1086,7 @@ export async function removeAuthorizedMember(params: {
   currentWorkspace: WorkspaceDoc;
   equipmentIds: string[];
   personnelIds: string[];
+  auditLogIds?: string[];
 }): Promise<void> {
   const emailLower = normalizeEmail(params.email);
   if (!emailLower || emailLower === BOOTSTRAP_ADMIN_EMAIL) return;
@@ -889,7 +1109,8 @@ export async function removeAuthorizedMember(params: {
     nextAllowed,
     nextEditors,
     params.equipmentIds,
-    params.personnelIds
+    params.personnelIds,
+    params.auditLogIds || []
   );
 }
 

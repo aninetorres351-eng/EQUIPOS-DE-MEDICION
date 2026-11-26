@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
   Loader2,
   Shield,
   Trash2,
@@ -24,6 +28,12 @@ interface TeamAccessModalProps {
   accessRequests: AccessRequestDoc[];
   equipmentIds: string[];
   personnelIds: string[];
+  onCreateUserWithPassword: (params: {
+    displayName: string;
+    email: string;
+    password: string;
+    role: 'EDITOR' | 'VIEWER';
+  }) => Promise<void>;
   onAddOrUpdateMember: (params: {
     email: string;
     displayName: string;
@@ -39,17 +49,29 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
   workspace,
   authorizedUsers,
   accessRequests,
+  onCreateUserWithPassword,
   onAddOrUpdateMember,
   onRemoveMember,
   onRejectRequest,
   onClose,
 }) => {
-  const [email, setEmail] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [role, setRole] = useState<'EDITOR' | 'VIEWER'>('EDITOR');
+  // Password user creation state
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [newRole, setNewRole] = useState<'EDITOR' | 'VIEWER'>('EDITOR');
+
+  // Google-only quick authorization state
+  const [showGoogleInvite, setShowGoogleInvite] = useState(false);
+  const [googleEmail, setGoogleEmail] = useState('');
+  const [googleName, setGoogleName] = useState('');
+  const [googleRole, setGoogleRole] = useState<'EDITOR' | 'VIEWER'>('EDITOR');
+
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
   const pendingRequests = accessRequests.filter((r) => r.status === 'PENDING');
   const shareUrl = window.location.origin;
@@ -64,11 +86,72 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
     }
   };
 
-  const handleAddSubmit = async (e: React.FormEvent) => {
+  const handleCreateUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
+    setSuccessMsg('');
+
+    const cleanName = newName.trim();
+    const cleanEmail = newEmail.trim().toLowerCase();
+
+    if (!cleanName) {
+      setErrorMsg('Ingresa el nombre del usuario.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Ingresa un correo válido (ej. nombre@sepcon.pe).');
+      return;
+    }
+    if (cleanEmail === BOOTSTRAP_ADMIN_EMAIL) {
+      setErrorMsg('Ese correo ya es el administrador principal.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setErrorMsg('La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (
+      !workspace.allowedEmails.includes(cleanEmail) &&
+      workspace.allowedEmails.length >= MAX_WORKSPACE_MEMBERS
+    ) {
+      setErrorMsg(
+        `Límite alcanzado (${MAX_WORKSPACE_MEMBERS} integrantes). Elimina un acceso antiguo antes de crear otro.`
+      );
+      return;
+    }
+
+    setBusyKey('create-user');
+    try {
+      await onCreateUserWithPassword({
+        displayName: cleanName,
+        email: cleanEmail,
+        password: newPassword,
+        role: newRole,
+      });
+      setSuccessMsg(
+        `Usuario "${cleanName}" (${cleanEmail}) creado y autorizado como ${
+          newRole === 'EDITOR' ? 'Editor' : 'Solo Lectura'
+        }. Tu sesión de administradora sigue activa.`
+      );
+      setNewName('');
+      setNewEmail('');
+      setNewPassword('');
+      setNewRole('EDITOR');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'No se pudo crear el usuario.'
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleAddGoogleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    const cleanEmail = googleEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setErrorMsg('Ingresa un correo de Google válido.');
       return;
     }
@@ -76,22 +159,26 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
       setErrorMsg('Ese correo ya es el administrador principal.');
       return;
     }
-    if (workspace.allowedEmails.length >= MAX_WORKSPACE_MEMBERS) {
+    if (
+      !workspace.allowedEmails.includes(cleanEmail) &&
+      workspace.allowedEmails.length >= MAX_WORKSPACE_MEMBERS
+    ) {
       setErrorMsg(
         `Límite alcanzado (${MAX_WORKSPACE_MEMBERS} integrantes). Elimina un acceso antiguo antes de agregar otro.`
       );
       return;
     }
 
-    setBusyKey('add');
+    setBusyKey('add-google');
     try {
       await onAddOrUpdateMember({
         email: cleanEmail,
-        displayName: displayName.trim() || cleanEmail,
-        role,
+        displayName: googleName.trim() || cleanEmail,
+        role: googleRole,
       });
-      setEmail('');
-      setDisplayName('');
+      setSuccessMsg(`Acceso de Google autorizado para ${cleanEmail}.`);
+      setGoogleEmail('');
+      setGoogleName('');
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'No se pudo autorizar el correo.'
@@ -108,21 +195,21 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+        className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
         role="dialog"
         aria-modal="true"
-        aria-label="Gestión de acceso del equipo"
+        aria-label="Gestión de acceso y usuarios del equipo"
       >
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-blue-700" />
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Acceso Compartido del Equipo
+                Equipo y Usuarios Autorizados
               </h2>
               <p className="text-xs text-slate-500">
-                Autoriza correos de Google para que vean o editen este mismo
-                inventario en tiempo real.
+                Crea usuarios con correo y contraseña o administra los permisos
+                del inventario en tiempo real.
               </p>
             </div>
           </div>
@@ -165,6 +252,191 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
               )}
             </button>
           </div>
+
+          {successMsg && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 flex items-start gap-2 text-xs text-emerald-900">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="bg-red-50 border border-red-200 rounded-md p-3 text-xs text-red-800">
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Create User with Email & Password Form */}
+          <form
+            onSubmit={(e) => void handleCreateUserSubmit(e)}
+            className="border border-blue-200 bg-blue-50/30 rounded-lg p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-blue-700" />
+                <span>Crear nuevo usuario con correo y contraseña</span>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                Sin verificación de correo
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Nombre completo
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Ej. Carlos Mendoza"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Correo (puede ser interno)
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="carlos@sepcon.pe"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Contraseña (mínimo 6 caracteres)
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full pl-3 pr-8 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  />
+                  <button
+                    type="button"
+                    aria-label={
+                      showNewPassword
+                        ? 'Ocultar contraseña'
+                        : 'Mostrar contraseña'
+                    }
+                    onClick={() => setShowNewPassword((p) => !p)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Rol de acceso
+                </label>
+                <select
+                  value={newRole}
+                  onChange={(e) =>
+                    setNewRole(e.target.value as 'EDITOR' | 'VIEWER')
+                  }
+                  aria-label="Rol del nuevo usuario"
+                  className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                >
+                  <option value="EDITOR">Editor (Crear, editar y asignar)</option>
+                  <option value="VIEWER">Solo Lectura</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowGoogleInvite((v) => !v)}
+                className="text-[11px] font-medium text-blue-700 hover:underline"
+              >
+                {showGoogleInvite
+                  ? 'Ocultar autorización por Google'
+                  : '+ O autorizar solo por correo de Google'}
+              </button>
+              <button
+                type="submit"
+                disabled={busyKey !== null}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50"
+              >
+                {busyKey === 'create-user' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <UserPlus className="w-3.5 h-3.5" />
+                )}
+                <span>Crear usuario</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Optional Google Email Pre-authorization */}
+          {showGoogleInvite && (
+            <form
+              onSubmit={(e) => void handleAddGoogleSubmit(e)}
+              className="border border-slate-200 rounded-lg p-4 space-y-3"
+            >
+              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                <UserPlus className="w-3.5 h-3.5 text-slate-600" />
+                <span>Autorizar cuenta existente de Google</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <input
+                  type="email"
+                  value={googleEmail}
+                  onChange={(e) => setGoogleEmail(e.target.value)}
+                  placeholder="correo@gmail.com"
+                  className="sm:col-span-5 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                />
+                <input
+                  type="text"
+                  value={googleName}
+                  onChange={(e) => setGoogleName(e.target.value)}
+                  placeholder="Nombre"
+                  className="sm:col-span-4 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                />
+                <select
+                  value={googleRole}
+                  onChange={(e) =>
+                    setGoogleRole(e.target.value as 'EDITOR' | 'VIEWER')
+                  }
+                  aria-label="Permiso del compañero Google"
+                  className="sm:col-span-3 px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                >
+                  <option value="EDITOR">Editor (Todo)</option>
+                  <option value="VIEWER">Solo Lectura</option>
+                </select>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={busyKey !== null}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-slate-800 text-white rounded-md hover:bg-slate-900 disabled:opacity-50"
+                >
+                  {busyKey === 'add-google' && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>Autorizar correo Google</span>
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* Pending access requests */}
           {pendingRequests.length > 0 && (
@@ -248,59 +520,6 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
               </div>
             </div>
           )}
-
-          {/* Add new member form */}
-          <form
-            onSubmit={handleAddSubmit}
-            className="border border-slate-200 rounded-lg p-4 space-y-3"
-          >
-            <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-              <UserPlus className="w-3.5 h-3.5 text-blue-700" />
-              <span>Agregar compañero por correo Google</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="correo@gmail.com"
-                className="sm:col-span-5 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
-              />
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Nombre (opcional)"
-                className="sm:col-span-4 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
-              />
-              <select
-                value={role}
-                onChange={(e) =>
-                  setRole(e.target.value as 'EDITOR' | 'VIEWER')
-                }
-                aria-label="Permiso del compañero"
-                className="sm:col-span-3 px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
-              >
-                <option value="EDITOR">Editor (Todo)</option>
-                <option value="VIEWER">Solo Lectura</option>
-              </select>
-            </div>
-            {errorMsg && (
-              <div className="text-xs text-red-700">{errorMsg}</div>
-            )}
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={busyKey !== null}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50"
-              >
-                {busyKey === 'add' && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                )}
-                <span>Autorizar acceso</span>
-              </button>
-            </div>
-          </form>
 
           {/* Authorized list */}
           <div className="space-y-2">

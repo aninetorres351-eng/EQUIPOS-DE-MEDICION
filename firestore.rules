@@ -13,12 +13,30 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
+    function hasTokenEmail() {
       return isSignedIn()
-        && 'email_verified' in request.auth.token
-        && request.auth.token.email_verified == true
         && 'email' in request.auth.token
-        && request.auth.token.email is string;
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
+    }
+
+    function isEmailVerified() {
+      return hasTokenEmail()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
+    }
+
+    function isPasswordProvider() {
+      return hasTokenEmail()
+        && 'firebase' in request.auth.token
+        && request.auth.token.firebase is map
+        && 'sign_in_provider' in request.auth.token.firebase
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    // Allows Google/OAuth verified accounts AND admin-created Email/Password accounts without requiring email_verified == true
+    function isVerified() {
+      return isEmailVerified() || isPasswordProvider();
     }
 
     function userEmail() {
@@ -30,12 +48,12 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerified() && userEmail() == 'aninetorres351@gmail.com';
+      return isEmailVerified() && userEmail() == 'aninetorres351@gmail.com';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin() || (
-        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
@@ -182,6 +200,31 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'allowedEmails', 'actorUid', 'actorEmail', 'actorName',
+          'action', 'equipmentId', 'codigoSical', 'equipmentDescription',
+          'details', 'timestampIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'allowedEmails', 'actorUid', 'actorEmail', 'actorName',
+          'action', 'equipmentId', 'codigoSical', 'equipmentDescription',
+          'details', 'timestampIso', 'createdAt'
+        ])
+        && isValidId(data.workspaceId)
+        && isBoundedStringArray(data.allowedEmails, 25)
+        && isValidId(data.actorUid)
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 254
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 160
+        && data.action in ['CREACION', 'EDICION', 'CALIBRACION', 'ASIGNACION', 'DEVOLUCION', 'ELIMINACION', 'IMPORTACION']
+        && data.equipmentId is string && data.equipmentId.size() <= 128
+        && data.codigoSical is string && data.codigoSical.size() <= 120
+        && data.equipmentDescription is string && data.equipmentDescription.size() <= 300
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 1000
+        && data.timestampIso is string && data.timestampIso.size() >= 1 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
     function isWorkspaceReader(workspaceId) {
       return isAdmin() || (
         isVerified()
@@ -213,7 +256,7 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidUser(incoming())
         && incoming().uid == request.auth.uid
-        && incoming().email == request.auth.token.email
+        && incoming().email.lower() == userEmail()
         && (incoming().role == 'MEMBER' || isAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -265,7 +308,7 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidAccessRequest(incoming())
         && incoming().uid == request.auth.uid
-        && incoming().email == request.auth.token.email
+        && incoming().email.lower() == userEmail()
         && incoming().status == 'PENDING'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -398,6 +441,46 @@ service cloud.firestore {
           && isValidId(workspaceId)
           && isValidId(personnelId)
           && isWorkspaceEditor(workspaceId);
+      }
+
+      // Audit Logs Subcollection (Append-Only Audit Trail)
+      match /auditLogs/{logId} {
+        allow get: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && isWorkspaceReader(workspaceId);
+        allow list: if isVerified()
+          && (
+            (isBootstrappedAdmin() && existing().workspaceId == workspaceId)
+            || (existing().workspaceId == workspaceId && userEmail() in existing().allowedEmails)
+          );
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming())
+          && incoming().workspaceId == workspaceId
+          && incoming().actorUid == request.auth.uid
+          && incoming().actorEmail.lower() == userEmail()
+          && incoming().createdAt == request.time
+          && isWorkspaceEditor(workspaceId)
+          && incoming().allowedEmails == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails;
+        allow update: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming())
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().actorUid == existing().actorUid
+          && incoming().actorEmail == existing().actorEmail
+          && incoming().actorName == existing().actorName
+          && incoming().action == existing().action
+          && incoming().equipmentId == existing().equipmentId
+          && incoming().codigoSical == existing().codigoSical
+          && incoming().equipmentDescription == existing().equipmentDescription
+          && incoming().details == existing().details
+          && incoming().timestampIso == existing().timestampIso
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['allowedEmails']);
+        allow delete: if false;
       }
     }
   }

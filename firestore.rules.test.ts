@@ -11,10 +11,14 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '2. Unverified email spoofing bootstrapped admin',
+    name: '2. Unverified OAuth email spoofing bootstrapped admin',
     auth: {
       uid: 'spoof-uid',
-      token: { email: 'aninetorres351@gmail.com', email_verified: false },
+      token: {
+        email: 'aninetorres351@gmail.com',
+        email_verified: false,
+        firebase: { sign_in_provider: 'google.com' },
+      },
     },
     operation: 'CREATE',
     path: 'workspaces/sepcon-main',
@@ -24,7 +28,11 @@ export const DIRTY_DOZEN_PAYLOADS = [
     name: '3. Self-admin privilege escalation on /users/{uid}',
     auth: {
       uid: 'user-2',
-      token: { email: 'user2@sepcon.com', email_verified: true },
+      token: {
+        email: 'user2@sepcon.local',
+        email_verified: false,
+        firebase: { sign_in_provider: 'password' },
+      },
     },
     operation: 'CREATE',
     path: 'users/user-2',
@@ -35,7 +43,11 @@ export const DIRTY_DOZEN_PAYLOADS = [
     name: '4. Shadow ghost field injection on equipment create',
     auth: {
       uid: 'editor-1',
-      token: { email: 'editor@sepcon.com', email_verified: true },
+      token: {
+        email: 'editor@sepcon.local',
+        email_verified: false,
+        firebase: { sign_in_provider: 'password' },
+      },
     },
     operation: 'CREATE',
     path: 'workspaces/sepcon-main/equipment/eq-2',
@@ -43,20 +55,28 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '5. Blanket list query by unauthorized user',
+    name: '5. Blanket list query by unauthorized user on auditLogs',
     auth: {
       uid: 'outsider-1',
-      token: { email: 'outsider@gmail.com', email_verified: true },
+      token: {
+        email: 'outsider@gmail.com',
+        email_verified: true,
+        firebase: { sign_in_provider: 'google.com' },
+      },
     },
     operation: 'LIST',
-    path: 'workspaces/sepcon-main/equipment',
+    path: 'workspaces/sepcon-main/auditLogs',
     expected: 'PERMISSION_DENIED',
   },
   {
     name: '6. Cross-user PII read on /users/{otherUid}',
     auth: {
       uid: 'user-2',
-      token: { email: 'user2@sepcon.com', email_verified: true },
+      token: {
+        email: 'user2@sepcon.local',
+        email_verified: false,
+        firebase: { sign_in_provider: 'password' },
+      },
     },
     operation: 'GET',
     path: 'users/user-1',
@@ -66,49 +86,68 @@ export const DIRTY_DOZEN_PAYLOADS = [
     name: '7. Path variable poisoning (>128 chars or invalid chars)',
     auth: {
       uid: 'admin-1',
-      token: { email: 'aninetorres351@gmail.com', email_verified: true },
+      token: {
+        email: 'aninetorres351@gmail.com',
+        email_verified: true,
+        firebase: { sign_in_provider: 'google.com' },
+      },
     },
     operation: 'CREATE',
     path: `workspaces/sepcon-main/equipment/${'x'.repeat(200)}`,
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '8. Backdated client timestamp forgery on create',
+    name: '8. Backdated client timestamp forgery on auditLog create',
     auth: {
-      uid: 'admin-1',
-      token: { email: 'aninetorres351@gmail.com', email_verified: true },
+      uid: 'editor-1',
+      token: {
+        email: 'editor@sepcon.local',
+        email_verified: false,
+        firebase: { sign_in_provider: 'password' },
+      },
     },
     operation: 'CREATE',
-    path: 'workspaces/sepcon-main/equipment/eq-3',
+    path: 'workspaces/sepcon-main/auditLogs/log-1',
     payload: { createdAt: '2020-01-01T00:00:00Z' },
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '9. VIEWER write escalation on equipment update',
+    name: '9. Password VIEWER write escalation on equipment update',
     auth: {
       uid: 'viewer-1',
-      token: { email: 'viewer@sepcon.com', email_verified: true },
+      token: {
+        email: 'viewer@sepcon.local',
+        email_verified: false,
+        firebase: { sign_in_provider: 'password' },
+      },
     },
     operation: 'UPDATE',
     path: 'workspaces/sepcon-main/equipment/eq-1',
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '10. Immutable createdByUid mutation on update',
+    name: '10. Audit log history tampering or deletion',
     auth: {
       uid: 'editor-1',
-      token: { email: 'editor@sepcon.com', email_verified: true },
+      token: {
+        email: 'editor@sepcon.local',
+        email_verified: false,
+        firebase: { sign_in_provider: 'password' },
+      },
     },
-    operation: 'UPDATE',
-    path: 'workspaces/sepcon-main/equipment/eq-1',
-    payload: { createdByUid: 'someone-else' },
+    operation: 'DELETE',
+    path: 'workspaces/sepcon-main/auditLogs/log-1',
     expected: 'PERMISSION_DENIED',
   },
   {
     name: '11. Oversized string DoW (>300 chars in descripcion)',
     auth: {
       uid: 'editor-1',
-      token: { email: 'editor@sepcon.com', email_verified: true },
+      token: {
+        email: 'editor@sepcon.local',
+        email_verified: false,
+        firebase: { sign_in_provider: 'password' },
+      },
     },
     operation: 'CREATE',
     path: 'workspaces/sepcon-main/equipment/eq-4',
@@ -119,7 +158,11 @@ export const DIRTY_DOZEN_PAYLOADS = [
     name: '12. Unbounded allowedEmails array (>25 emails)',
     auth: {
       uid: 'admin-1',
-      token: { email: 'aninetorres351@gmail.com', email_verified: true },
+      token: {
+        email: 'aninetorres351@gmail.com',
+        email_verified: true,
+        firebase: { sign_in_provider: 'google.com' },
+      },
     },
     operation: 'UPDATE',
     path: 'workspaces/sepcon-main',

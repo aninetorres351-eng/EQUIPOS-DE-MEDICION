@@ -65,7 +65,30 @@ export type ViewTab =
   | 'calibraciones'
   | 'guias'
   | 'almacen'
-  | 'personal';
+  | 'personal'
+  | 'historial';
+
+export type AuditAction =
+  | 'CREACION'
+  | 'EDICION'
+  | 'CALIBRACION'
+  | 'ASIGNACION'
+  | 'DEVOLUCION'
+  | 'ELIMINACION'
+  | 'IMPORTACION';
+
+export interface AuditLogEntry {
+  id: string;
+  actorUid: string;
+  actorEmail: string;
+  actorName: string;
+  action: AuditAction;
+  equipmentId: string;
+  codigoSical: string;
+  equipmentDescription: string;
+  details: string;
+  timestampIso: string;
+}
 
 export type ColumnGroupPreset =
   | 'all'

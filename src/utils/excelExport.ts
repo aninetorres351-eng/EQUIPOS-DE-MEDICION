@@ -1,5 +1,9 @@
 import ExcelJS from 'exceljs';
-import { EquipmentItem, PersonnelMember } from '../types/equipment';
+import {
+  AuditLogEntry,
+  EquipmentItem,
+  PersonnelMember,
+} from '../types/equipment';
 import {
   calculateDG,
   dniMatches,
@@ -1218,4 +1222,105 @@ export async function exportPersonnelExcel(
   }
 
   await downloadWorkbook(workbook, `base_personal_${dateIso}.xlsx`);
+}
+
+/**
+ * Generates a formatted Audit Trail (Historial de Movimientos) Excel workbook (.xlsx).
+ */
+export async function exportAuditLogsExcel(
+  logs: AuditLogEntry[],
+  scopeLabel = 'Todos los movimientos'
+): Promise<void> {
+  const { dateIso, display } = getTimestampStrings();
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Control de Equipos y Calibración';
+  workbook.created = new Date();
+
+  const ws = workbook.addWorksheet('Historial de Movimientos');
+  const headers = [
+    'FECHA Y HORA',
+    'USUARIO',
+    'CORREO',
+    'ACCIÓN REALIZADA',
+    'CÓDIGO SICAL',
+    'EQUIPO / DESCRIPCIÓN',
+    'DETALLE DEL CAMBIO',
+  ];
+
+  const headerRowIdx = addReportBanner(
+    ws,
+    'HISTORIAL DE MOVIMIENTOS Y AUDITORÍA — SEPCON',
+    `Generado el ${display} · Filtro: ${scopeLabel} · Registros: ${logs.length}`,
+    headers.length
+  );
+  styleTableHeader(ws.addRow(headers));
+
+  logs.forEach((log, idx) => {
+    const dt = new Date(log.timestampIso);
+    const formattedDate = Number.isNaN(dt.getTime())
+      ? log.timestampIso
+      : dt.toLocaleString('es-PE', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+
+    const row = ws.addRow([
+      formattedDate,
+      log.actorName,
+      log.actorEmail,
+      log.action,
+      log.codigoSical,
+      log.equipmentDescription,
+      log.details,
+    ]);
+    row.height = 24;
+
+    row.eachCell({ includeEmpty: true }, (cell) => {
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        color: { argb: COLORS.textDark },
+      };
+      cell.border = THIN_BORDER;
+      if (idx % 2 === 1) {
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: COLORS.zebraBg },
+        };
+      }
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: 'left',
+        wrapText: true,
+      };
+    });
+
+    const actionCell = row.getCell(4);
+    if (log.action === 'CREACION' || log.action === 'DEVOLUCION') {
+      applySemanticBadge(actionCell, 'green');
+    } else if (log.action === 'CALIBRACION' || log.action === 'ASIGNACION') {
+      applySemanticBadge(actionCell, 'blue');
+    } else if (log.action === 'ELIMINACION') {
+      applySemanticBadge(actionCell, 'red');
+    } else {
+      applySemanticBadge(actionCell, 'amber');
+    }
+  });
+
+  ws.views = [{ state: 'frozen', ySplit: headerRowIdx }];
+  ws.autoFilter = {
+    from: { row: headerRowIdx, column: 1 },
+    to: { row: headerRowIdx, column: headers.length },
+  };
+  autoFitColumns(ws, headerRowIdx, 14, 52);
+  ws.getColumn(1).width = 22;
+  ws.getColumn(6).width = 36;
+  ws.getColumn(7).width = 58;
+
+  await downloadWorkbook(workbook, `historial_movimientos_${dateIso}.xlsx`);
 }

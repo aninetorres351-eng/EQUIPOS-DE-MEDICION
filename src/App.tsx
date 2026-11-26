@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   User,
@@ -8,6 +9,7 @@ import {
 import {
   CalendarClock,
   FileSpreadsheet,
+  History,
   LayoutGrid,
   LogOut,
   Menu,
@@ -26,6 +28,7 @@ import {
   AssignEquipmentModal,
   AssignmentDetails,
 } from './components/AssignEquipmentModal';
+import { AuditHistoryView } from './components/AuditHistoryView';
 import { AuthGate } from './components/AuthGate';
 import { CalibrationView } from './components/CalibrationView';
 import { EquipmentDrawer } from './components/EquipmentDrawer';
@@ -37,8 +40,14 @@ import { ReportExportModal } from './components/ReportExportModal';
 import { TeamAccessModal } from './components/TeamAccessModal';
 import { WarehouseView } from './components/WarehouseView';
 import { INITIAL_EQUIPMENT } from './data/initialEquipment';
-import { auth, googleProvider } from './firebase';
 import {
+  auth,
+  createTeamMemberAccount,
+  googleProvider,
+} from './firebase';
+import {
+  AuditAction,
+  AuditLogEntry,
   EquipmentItem,
   FilterState,
   PersonnelMember,
@@ -61,10 +70,12 @@ import {
   batchImportEquipmentToFirestore,
   batchImportPersonnelToFirestore,
   BOOTSTRAP_ADMIN_EMAIL,
+  classifyEquipmentChange,
   clearWorkspaceDataInFirestore,
   deleteEquipmentFromFirestore,
   deletePersonnelFromFirestore,
   initializeUserAndCheckAccess,
+  logEquipmentAuditEvent,
   rejectAccessRequest,
   removeAuthorizedMember,
   sanitizeDocId,
@@ -72,6 +83,7 @@ import {
   savePersonnelToFirestore,
   submitAccessRequest,
   subscribeToAccessRequests,
+  subscribeToAuditLogs,
   subscribeToAuthorizedUsers,
   subscribeToEquipment,
   subscribeToPersonnel,
@@ -113,10 +125,26 @@ function getAuthErrorCode(err: unknown): string {
 function formatAuthError(err: unknown): string {
   const code = getAuthErrorCode(err);
   switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Correo o contraseña incorrectos.';
+    case 'auth/invalid-email':
+      return 'El formato del correo electrónico no es válido.';
+    case 'auth/user-disabled':
+      return 'Esta cuenta fue deshabilitada por la administradora.';
+    case 'auth/too-many-requests':
+      return 'Demasiados intentos fallidos. Espera unos minutos antes de volver a intentar.';
+    case 'auth/email-already-in-use':
+      return 'Ese correo ya existe en Firebase Authentication.';
+    case 'auth/weak-password':
+      return 'La contraseña debe tener al menos 6 caracteres.';
+    case 'auth/operation-not-allowed':
+      return 'El inicio con Correo y Contraseña debe estar habilitado en Firebase Console (Authentication → Sign-in method → Email/Password).';
     case 'auth/unauthorized-domain':
       return 'Este dominio aún no está autorizado en Firebase Authentication. Agrégalo en Firebase Console > Authentication > Settings > Authorized domains.';
     case 'auth/network-request-failed':
-      return 'Error de conexión al iniciar sesión con Google. Verifica tu internet e inténtalo de nuevo.';
+      return 'Error de conexión al iniciar sesión. Verifica tu internet e inténtalo de nuevo.';
     case 'auth/web-storage-unsupported':
       return 'El navegador bloqueó el almacenamiento necesario para iniciar sesión. Abre el enlace directamente en Chrome o Safari.';
     case 'auth/popup-closed-by-user':
@@ -128,7 +156,7 @@ function formatAuthError(err: unknown): string {
     default:
       return err instanceof Error
         ? err.message
-        : 'No se pudo iniciar sesión con Google.';
+        : 'No se pudo iniciar sesión.';
   }
 }
 
@@ -168,12 +196,19 @@ const NAV_ITEMS: {
     breadcrumb: 'Base de Datos de Personal',
     icon: Users,
   },
+  {
+    id: 'historial',
+    label: 'Historial de Movimientos',
+    breadcrumb: 'Historial de Movimientos',
+    icon: History,
+  },
 ];
 
 export default function App() {
   // --- Auth & Workspace Authorization State ---
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
+  const [userDisplayName, setUserDisplayName] = useState('');
   const [authError, setAuthError] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [userRole, setUserRole] = useState<TeamRole | null>(null);
@@ -189,6 +224,7 @@ export default function App() {
   // --- Shared Cloud Data ---
   const [items, setItems] = useState<EquipmentItem[]>([]);
   const [personnel, setPersonnel] = useState<PersonnelMember[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [equipmentSynced, setEquipmentSynced] = useState(false);
   const [personnelSynced, setPersonnelSynced] = useState(false);
   const migrationAttemptedRef = useRef(false);
@@ -232,12 +268,14 @@ export default function App() {
 
       if (!nextUser) {
         setUser(null);
+        setUserDisplayName('');
         setIsAuthorized(false);
         setUserRole(null);
         setWorkspace(null);
         setAccessRequest(null);
         setItems([]);
         setPersonnel([]);
+        setAuditLogs([]);
         setEquipmentSynced(false);
         setPersonnelSynced(false);
         setAuthLoading(false);
@@ -252,6 +290,7 @@ export default function App() {
         if (!active) return;
         setIsAuthorized(res.authorized);
         setUserRole(res.role);
+        setUserDisplayName(res.displayName);
         setWorkspace(res.workspace);
         setAccessRequest(res.accessRequest);
       } catch (err) {
@@ -289,6 +328,9 @@ export default function App() {
       subscribeToPersonnel(user.email, isAdmin, (nextPersonnel) => {
         setPersonnel(nextPersonnel);
         setPersonnelSynced(true);
+      }),
+      subscribeToAuditLogs(user.email, isAdmin, (nextLogs) => {
+        setAuditLogs(nextLogs);
       }),
     ];
 
@@ -522,10 +564,19 @@ export default function App() {
   }, [items, filters, sortConfig]);
 
   // --- Auth Handlers ---
-  const handleSignIn = async () => {
+  const handleGoogleSignIn = async () => {
     setAuthError('');
     try {
       await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    }
+  };
+
+  const handleEmailSignIn = async (email: string, password: string) => {
+    setAuthError('');
+    try {
+      await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
     } catch (err) {
       setAuthError(formatAuthError(err));
     }
@@ -557,12 +608,34 @@ export default function App() {
         user={user}
         authError={authError}
         accessRequest={accessRequest}
-        onSignIn={handleSignIn}
+        onGoogleSignIn={handleGoogleSignIn}
+        onEmailSignIn={handleEmailSignIn}
         onSignOut={handleSignOut}
         onRequestAccess={handleRequestAccess}
       />
     );
   }
+
+  const recordAudit = (params: {
+    action: AuditAction;
+    equipmentId: string;
+    codigoSical: string;
+    equipmentDescription: string;
+    details: string;
+  }) => {
+    if (!user) return;
+    void logEquipmentAuditEvent({
+      actorUid: user.uid,
+      actorEmail: user.email || '',
+      actorName: userDisplayName || user.displayName || user.email || 'Usuario',
+      action: params.action,
+      equipmentId: params.equipmentId,
+      codigoSical: params.codigoSical,
+      equipmentDescription: params.equipmentDescription,
+      details: params.details,
+      allowedEmails,
+    });
+  };
 
   const handleSortChange = (key: SortConfig['key']) => {
     setSortConfig((prev) => ({
@@ -588,13 +661,50 @@ export default function App() {
       setDrawerItem(null);
       return;
     }
+    const prev = isNewItem ? undefined : items.find((i) => i.id === saved.id);
     setDrawerItem(null);
     void saveEquipmentToFirestore(saved, isNewItem, allowedEmails, user.uid);
+
+    if (isNewItem) {
+      recordAudit({
+        action: 'CREACION',
+        equipmentId: saved.id,
+        codigoSical: saved.codigoSical,
+        equipmentDescription: saved.descripcion,
+        details: `Nuevo equipo registrado (Ítem #${saved.indice}) · Serie: ${
+          saved.serie || '—'
+        } · Ubicación: ${saved.ubicacionActual} · Estado: ${saved.estadoActual}`,
+      });
+    } else if (prev) {
+      const change = classifyEquipmentChange(prev, saved);
+      if (change) {
+        recordAudit({
+          action: change.action,
+          equipmentId: saved.id,
+          codigoSical: saved.codigoSical,
+          equipmentDescription: saved.descripcion,
+          details: change.details,
+        });
+      }
+    }
   };
 
   const handleUpdateInline = (updated: EquipmentItem) => {
     if (!canEdit || !user) return;
+    const prev = items.find((i) => i.id === updated.id);
     void saveEquipmentToFirestore(updated, false, allowedEmails, user.uid);
+    if (prev) {
+      const change = classifyEquipmentChange(prev, updated);
+      if (change) {
+        recordAudit({
+          action: change.action,
+          equipmentId: updated.id,
+          codigoSical: updated.codigoSical,
+          equipmentDescription: updated.descripcion,
+          details: change.details,
+        });
+      }
+    }
   };
 
   const handleDeleteItem = (id: string) => {
@@ -602,8 +712,20 @@ export default function App() {
       setDrawerItem(null);
       return;
     }
+    const target = items.find((i) => i.id === id);
     setDrawerItem(null);
     void deleteEquipmentFromFirestore(id);
+    if (target) {
+      recordAudit({
+        action: 'ELIMINACION',
+        equipmentId: target.id,
+        codigoSical: target.codigoSical,
+        equipmentDescription: target.descripcion,
+        details: `Equipo eliminado del inventario · Serie: ${
+          target.serie || '—'
+        } · Última ubicación: ${target.ubicacionActual}`,
+      });
+    }
   };
 
   const handleDuplicateItem = (source: EquipmentItem) => {
@@ -620,6 +742,15 @@ export default function App() {
     setIsNewItem(false);
     setDrawerItem(copy);
     void saveEquipmentToFirestore(copy, true, allowedEmails, user.uid);
+    recordAudit({
+      action: 'CREACION',
+      equipmentId: copy.id,
+      codigoSical: copy.codigoSical,
+      equipmentDescription: copy.descripcion,
+      details: `Equipo duplicado desde ${
+        source.codigoSical || source.descripcion
+      } (nuevo ítem #${copy.indice})`,
+    });
   };
 
   const handleImportItems = (
@@ -634,10 +765,20 @@ export default function App() {
       allowedEmails,
       user.uid
     );
+    recordAudit({
+      action: 'IMPORTACION',
+      equipmentId: 'bulk-import',
+      codigoSical: 'CARGA MASIVA',
+      equipmentDescription: `${imported.length} equipo(s)`,
+      details: `Carga masiva de ${imported.length} equipo(s) (${
+        mode === 'replace' ? 'reemplazó el inventario anterior' : 'agregado al inventario'
+      })`,
+    });
   };
 
   const handleClearData = (target: 'equipment' | 'personnel' | 'all') => {
     if (!canEdit) return;
+    const equipmentCount = items.length;
     setShowClearModal(false);
     if (target === 'equipment' || target === 'all') {
       setFilters(INITIAL_FILTERS);
@@ -660,6 +801,15 @@ export default function App() {
       items.map((i) => i.id),
       personnel.map((p) => p.id)
     );
+    if ((target === 'equipment' || target === 'all') && equipmentCount > 0) {
+      recordAudit({
+        action: 'ELIMINACION',
+        equipmentId: 'bulk-clear',
+        codigoSical: 'VACIAMIENTO',
+        equipmentDescription: `${equipmentCount} equipo(s)`,
+        details: `Se vaciaron ${equipmentCount} equipo(s) del inventario en la nube.`,
+      });
+    }
   };
 
   const handleLoadSampleData = () => {
@@ -672,6 +822,13 @@ export default function App() {
       allowedEmails,
       user.uid
     );
+    recordAudit({
+      action: 'IMPORTACION',
+      equipmentId: 'sample-data',
+      codigoSical: 'DATOS EJEMPLO',
+      equipmentDescription: `${INITIAL_EQUIPMENT.length} equipo(s)`,
+      details: `Se cargaron ${INITIAL_EQUIPMENT.length} equipos de ejemplo.`,
+    });
   };
 
   const handleSavePerson = (person: PersonnelMember, isNew: boolean) => {
@@ -742,6 +899,17 @@ export default function App() {
       estadoActual2: inferEstado2(target.estadoActual, ubicacion),
     };
     void saveEquipmentToFirestore(updated, false, allowedEmails, user.uid);
+    recordAudit({
+      action: 'ASIGNACION',
+      equipmentId: updated.id,
+      codigoSical: updated.codigoSical,
+      equipmentDescription: updated.descripcion,
+      details: `Asignado a ${assignee.nombreApellido || '—'} (DNI: ${
+        assignee.dni || '—'
+      }, Cargo: ${assignee.cargo || '—'}, Área: ${
+        assignee.area || '—'
+      }) · Ubicación: ${ubicacion} · Fecha: ${fechaAsignacion || '—'}`,
+    });
   };
 
   const handleReturnToWarehouse = (item: EquipmentItem) => {
@@ -757,6 +925,15 @@ export default function App() {
       estadoActual2: inferEstado2(item.estadoActual, 'ALMACEN'),
     };
     void saveEquipmentToFirestore(updated, false, allowedEmails, user.uid);
+    recordAudit({
+      action: 'DEVOLUCION',
+      equipmentId: item.id,
+      codigoSical: item.codigoSical,
+      equipmentDescription: item.descripcion,
+      details: `Devuelto al almacén desde ${
+        item.nombreApellido || 'custodio anterior'
+      } (DNI: ${item.dni || '—'}, Área: ${item.area || '—'})`,
+    });
   };
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
@@ -858,7 +1035,12 @@ export default function App() {
         )}
 
         <div className="pt-2 mt-2 border-t border-slate-100">
-          <div className="px-3 py-1 text-[11px] text-slate-500 truncate">
+          {userDisplayName && (
+            <div className="px-3 pt-1 text-xs font-medium text-slate-800 truncate">
+              {userDisplayName}
+            </div>
+          )}
+          <div className="px-3 pb-1 text-[11px] text-slate-500 truncate">
             {user.email}
           </div>
           <button
@@ -1152,6 +1334,8 @@ export default function App() {
               onReturnToWarehouse={handleReturnToWarehouse}
             />
           )}
+
+          {activeTab === 'historial' && <AuditHistoryView logs={auditLogs} />}
         </main>
       </div>
 
@@ -1209,6 +1393,28 @@ export default function App() {
           accessRequests={accessRequests}
           equipmentIds={items.map((i) => i.id)}
           personnelIds={personnel.map((p) => p.id)}
+          onCreateUserWithPassword={async ({
+            displayName,
+            email,
+            password,
+            role,
+          }) => {
+            try {
+              await createTeamMemberAccount(email, password, displayName);
+            } catch (err) {
+              throw new Error(formatAuthError(err));
+            }
+            await addOrUpdateAuthorizedMember({
+              email,
+              displayName,
+              role,
+              adminUid: user.uid,
+              currentWorkspace: workspace,
+              equipmentIds: items.map((i) => i.id),
+              personnelIds: personnel.map((p) => p.id),
+              auditLogIds: auditLogs.map((l) => l.id),
+            });
+          }}
           onAddOrUpdateMember={(params) =>
             addOrUpdateAuthorizedMember({
               ...params,
@@ -1216,6 +1422,7 @@ export default function App() {
               currentWorkspace: workspace,
               equipmentIds: items.map((i) => i.id),
               personnelIds: personnel.map((p) => p.id),
+              auditLogIds: auditLogs.map((l) => l.id),
             })
           }
           onRemoveMember={(email) =>
@@ -1224,6 +1431,7 @@ export default function App() {
               currentWorkspace: workspace,
               equipmentIds: items.map((i) => i.id),
               personnelIds: personnel.map((p) => p.id),
+              auditLogIds: auditLogs.map((l) => l.id),
             })
           }
           onRejectRequest={(uid) => rejectAccessRequest(uid)}
