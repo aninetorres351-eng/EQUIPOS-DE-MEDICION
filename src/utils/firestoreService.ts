@@ -1,0 +1,906 @@
+import { User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Unsubscribe,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  EquipmentItem,
+  EstadoActual,
+  FrecuenciaCalibracion,
+  PersonnelMember,
+  UbicacionActual,
+} from '../types/equipment';
+
+export const WORKSPACE_ID = 'sepcon-main';
+export const BOOTSTRAP_ADMIN_EMAIL = 'aninetorres351@gmail.com';
+export const MAX_WORKSPACE_MEMBERS = 25;
+
+// Exact boundary limits mirrored from firebase-blueprint.json
+export const BLUEPRINT_MAX = {
+  codigoSical: 120,
+  descripcion: 300,
+  tipo: 80,
+  unidad: 40,
+  serie: 120,
+  marca: 120,
+  modelo: 120,
+  fecha: 20,
+  estadoActual2: 120,
+  certificado: 160,
+  grEnvio: 120,
+  grRecepcion: 120,
+  dni: 30,
+  nombreApellido: 200,
+  cargo: 160,
+  area: 160,
+  contenedor: 40,
+  estante: 40,
+  letra: 20,
+  columna: 40,
+  displayName: 160,
+  email: 254,
+} as const;
+
+export type TeamRole = 'ADMIN' | 'EDITOR' | 'VIEWER';
+
+export interface WorkspaceDoc {
+  name: string;
+  ownerUid: string;
+  ownerEmail: string;
+  allowedEmails: string[];
+  editorEmails: string[];
+}
+
+export interface AuthorizedMemberDoc {
+  email: string;
+  displayName: string;
+  role: 'EDITOR' | 'VIEWER';
+  addedByUid: string;
+}
+
+export interface AccessRequestDoc {
+  uid: string;
+  email: string;
+  displayName: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+}
+
+export function sanitizeDocId(rawId: string, fallbackPrefix = 'doc'): string {
+  const cleaned = rawId
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 110);
+  if (cleaned.length > 0 && /^[a-zA-Z0-9_-]+$/.test(cleaned)) {
+    return cleaned;
+  }
+  return `${fallbackPrefix}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
+}
+
+function clampStr(val: unknown, max: number): string {
+  if (val === null || val === undefined) return '';
+  return String(val).slice(0, max);
+}
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase().slice(0, BLUEPRINT_MAX.email);
+}
+
+function validFreq(val: unknown): FrecuenciaCalibracion {
+  const s = String(val || '').toUpperCase();
+  if (
+    s === 'ANUAL' ||
+    s === 'SEMESTRAL' ||
+    s === 'TRIMESTRAL' ||
+    s === 'MENSUAL' ||
+    s === 'NO APLICA'
+  ) {
+    return s;
+  }
+  return 'ANUAL';
+}
+
+function validEstado(val: unknown): EstadoActual {
+  const s = String(val || '').toUpperCase();
+  if (s === 'VIGENTE' || s === 'POR CALIBRAR' || s === 'VENCIDO') {
+    return s;
+  }
+  return 'POR CALIBRAR';
+}
+
+function validUbicacion(val: unknown): UbicacionActual {
+  const s = String(val || '').toUpperCase();
+  if (s === 'OBRA' || s === 'ALMACEN' || s === 'LABORATORIO' || s === 'TALLER') {
+    return s;
+  }
+  return 'ALMACEN';
+}
+
+function ensureAllowedEmailsList(allowedEmails: string[]): string[] {
+  const set = new Set<string>([BOOTSTRAP_ADMIN_EMAIL]);
+  allowedEmails.forEach((e) => {
+    const clean = normalizeEmail(e);
+    if (clean) set.add(clean);
+  });
+  return Array.from(set).slice(0, MAX_WORKSPACE_MEMBERS);
+}
+
+export function buildEquipmentFields(
+  item: EquipmentItem,
+  allowedEmails: string[]
+) {
+  return {
+    workspaceId: WORKSPACE_ID,
+    allowedEmails: ensureAllowedEmailsList(allowedEmails),
+    indice: Number.isFinite(Number(item.indice)) ? Number(item.indice) : 1,
+    codigoSical: clampStr(item.codigoSical, BLUEPRINT_MAX.codigoSical),
+    descripcion: clampStr(item.descripcion, BLUEPRINT_MAX.descripcion),
+    tipo: clampStr(item.tipo || 'BIENES', BLUEPRINT_MAX.tipo),
+    unidad: clampStr(item.unidad || 'UND', BLUEPRINT_MAX.unidad),
+    cantidad: Number.isFinite(Number(item.cantidad))
+      ? Number(item.cantidad)
+      : 1,
+    serie: clampStr(item.serie, BLUEPRINT_MAX.serie),
+    marca: clampStr(item.marca, BLUEPRINT_MAX.marca),
+    modelo: clampStr(item.modelo, BLUEPRINT_MAX.modelo),
+    frecuenciaCalibracion: validFreq(item.frecuenciaCalibracion),
+    fechaCalibracion: clampStr(item.fechaCalibracion, BLUEPRINT_MAX.fecha),
+    vencimientoCalibracion: clampStr(
+      item.vencimientoCalibracion,
+      BLUEPRINT_MAX.fecha
+    ),
+    estadoActual: validEstado(item.estadoActual),
+    estadoActual2: clampStr(item.estadoActual2, BLUEPRINT_MAX.estadoActual2),
+    certificado: clampStr(item.certificado, BLUEPRINT_MAX.certificado),
+    grEnvio: clampStr(item.grEnvio, BLUEPRINT_MAX.grEnvio),
+    fechaEnvio: clampStr(item.fechaEnvio, BLUEPRINT_MAX.fecha),
+    grRecepcion: clampStr(item.grRecepcion, BLUEPRINT_MAX.grRecepcion),
+    fechaRecepcion: clampStr(item.fechaRecepcion, BLUEPRINT_MAX.fecha),
+    ubicacionActual: validUbicacion(item.ubicacionActual),
+    dni: clampStr(item.dni, BLUEPRINT_MAX.dni),
+    nombreApellido: clampStr(item.nombreApellido, BLUEPRINT_MAX.nombreApellido),
+    cargo: clampStr(item.cargo, BLUEPRINT_MAX.cargo),
+    area: clampStr(item.area, BLUEPRINT_MAX.area),
+    fechaAsignacion: clampStr(item.fechaAsignacion, BLUEPRINT_MAX.fecha),
+    contenedor: clampStr(item.contenedor, BLUEPRINT_MAX.contenedor),
+    estante: clampStr(item.estante, BLUEPRINT_MAX.estante),
+    letra: clampStr(item.letra, BLUEPRINT_MAX.letra),
+    columna: clampStr(item.columna, BLUEPRINT_MAX.columna),
+  };
+}
+
+export function buildPersonnelFields(
+  person: PersonnelMember,
+  allowedEmails: string[]
+) {
+  return {
+    workspaceId: WORKSPACE_ID,
+    allowedEmails: ensureAllowedEmailsList(allowedEmails),
+    dni: clampStr(person.dni, BLUEPRINT_MAX.dni),
+    nombreApellido: clampStr(person.nombreApellido, BLUEPRINT_MAX.nombreApellido),
+    cargo: clampStr(person.cargo, BLUEPRINT_MAX.cargo),
+    area: clampStr(person.area, BLUEPRINT_MAX.area),
+    estado: person.estado === 'INACTIVO' ? ('INACTIVO' as const) : ('ACTIVO' as const),
+  };
+}
+
+export function isBootstrapAdminUser(user: User | null): boolean {
+  if (!user?.email) return false;
+  return normalizeEmail(user.email) === BOOTSTRAP_ADMIN_EMAIL;
+}
+
+export async function initializeUserAndCheckAccess(user: User): Promise<{
+  authorized: boolean;
+  role: TeamRole | null;
+  workspace: WorkspaceDoc | null;
+  accessRequest: AccessRequestDoc | null;
+}> {
+  const emailLower = normalizeEmail(user.email || '');
+  const isAdmin = isBootstrapAdminUser(user);
+
+  // 1. Ensure user profile doc exists
+  const userPath = `users/${user.uid}`;
+  const userRef = doc(db, 'users', user.uid);
+  try {
+    const existingUserSnap = await getDoc(userRef);
+    const displayName = clampStr(
+      user.displayName || user.email || 'Usuario',
+      BLUEPRINT_MAX.displayName
+    );
+    const photoURL = clampStr(user.photoURL || '', 500);
+
+    if (!existingUserSnap.exists()) {
+      await setDoc(userRef, {
+        uid: user.uid,
+        email: clampStr(user.email || emailLower, BLUEPRINT_MAX.email),
+        displayName,
+        photoURL,
+        role: isAdmin ? 'ADMIN' : 'MEMBER',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(userRef, {
+        displayName,
+        photoURL,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, userPath);
+  }
+
+  // 2. If Admin, ensure shared SEPCON workspace exists
+  const wsPath = `workspaces/${WORKSPACE_ID}`;
+  const wsRef = doc(db, 'workspaces', WORKSPACE_ID);
+
+  if (isAdmin) {
+    try {
+      const wsSnap = await getDoc(wsRef);
+      if (!wsSnap.exists()) {
+        const initialWorkspace: WorkspaceDoc = {
+          name: 'Control de Equipos y Calibración 2026 SEPCON',
+          ownerUid: user.uid,
+          ownerEmail: BOOTSTRAP_ADMIN_EMAIL,
+          allowedEmails: [BOOTSTRAP_ADMIN_EMAIL],
+          editorEmails: [BOOTSTRAP_ADMIN_EMAIL],
+        };
+        await setDoc(wsRef, {
+          ...initialWorkspace,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return {
+          authorized: true,
+          role: 'ADMIN',
+          workspace: initialWorkspace,
+          accessRequest: null,
+        };
+      }
+      const data = wsSnap.data() as WorkspaceDoc;
+      return {
+        authorized: true,
+        role: 'ADMIN',
+        workspace: {
+          ...data,
+          allowedEmails: ensureAllowedEmailsList(data.allowedEmails || []),
+          editorEmails: ensureAllowedEmailsList(data.editorEmails || []),
+        },
+        accessRequest: null,
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, wsPath);
+    }
+  }
+
+  // 3. For teammates: check authorizedUsers/{emailLower}
+  const authPath = `authorizedUsers/${emailLower}`;
+  let authMember: AuthorizedMemberDoc | null = null;
+  try {
+    const authSnap = await getDoc(doc(db, 'authorizedUsers', emailLower));
+    if (authSnap.exists()) {
+      authMember = authSnap.data() as AuthorizedMemberDoc;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, authPath);
+  }
+
+  if (authMember) {
+    try {
+      const wsSnap = await getDoc(wsRef);
+      if (wsSnap.exists()) {
+        const wsData = wsSnap.data() as WorkspaceDoc;
+        const allowed = ensureAllowedEmailsList(wsData.allowedEmails || []);
+        const editors = ensureAllowedEmailsList(wsData.editorEmails || []);
+        if (allowed.includes(emailLower)) {
+          const effectiveRole: TeamRole = editors.includes(emailLower)
+            ? 'EDITOR'
+            : authMember.role === 'EDITOR'
+              ? 'EDITOR'
+              : 'VIEWER';
+          return {
+            authorized: true,
+            role: effectiveRole,
+            workspace: {
+              ...wsData,
+              allowedEmails: allowed,
+              editorEmails: editors,
+            },
+            accessRequest: null,
+          };
+        }
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, wsPath);
+    }
+  }
+
+  // 4. Not yet authorized -> check existing access request
+  const reqPath = `accessRequests/${user.uid}`;
+  try {
+    const reqSnap = await getDoc(doc(db, 'accessRequests', user.uid));
+    return {
+      authorized: false,
+      role: null,
+      workspace: null,
+      accessRequest: reqSnap.exists()
+        ? (reqSnap.data() as AccessRequestDoc)
+        : null,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, reqPath);
+  }
+}
+
+export async function submitAccessRequest(user: User): Promise<AccessRequestDoc> {
+  const path = `accessRequests/${user.uid}`;
+  const payload: AccessRequestDoc = {
+    uid: user.uid,
+    email: clampStr(user.email || '', BLUEPRINT_MAX.email),
+    displayName: clampStr(
+      user.displayName || user.email || 'Usuario',
+      BLUEPRINT_MAX.displayName
+    ),
+    status: 'PENDING',
+  };
+  try {
+    await setDoc(doc(db, 'accessRequests', user.uid), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeToWorkspace(
+  onUpdate: (ws: WorkspaceDoc) => void
+): Unsubscribe {
+  const path = `workspaces/${WORKSPACE_ID}`;
+  return onSnapshot(
+    doc(db, 'workspaces', WORKSPACE_ID),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as WorkspaceDoc;
+        onUpdate({
+          ...data,
+          allowedEmails: ensureAllowedEmailsList(data.allowedEmails || []),
+          editorEmails: ensureAllowedEmailsList(data.editorEmails || []),
+        });
+      }
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path)
+  );
+}
+
+export function subscribeToEquipment(
+  userEmail: string,
+  isAdmin: boolean,
+  onUpdate: (items: EquipmentItem[]) => void
+): Unsubscribe {
+  const path = `workspaces/${WORKSPACE_ID}/equipment`;
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'equipment');
+  const q = isAdmin
+    ? query(colRef, where('workspaceId', '==', WORKSPACE_ID))
+    : query(
+        colRef,
+        where('workspaceId', '==', WORKSPACE_ID),
+        where('allowedEmails', 'array-contains', normalizeEmail(userEmail))
+      );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: EquipmentItem[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          indice: Number(data.indice) || 1,
+          codigoSical: String(data.codigoSical || ''),
+          descripcion: String(data.descripcion || ''),
+          tipo: String(data.tipo || 'BIENES'),
+          unidad: String(data.unidad || 'UND'),
+          cantidad: Number(data.cantidad ?? 1),
+          serie: String(data.serie || ''),
+          marca: String(data.marca || ''),
+          modelo: String(data.modelo || ''),
+          frecuenciaCalibracion: validFreq(data.frecuenciaCalibracion),
+          fechaCalibracion: String(data.fechaCalibracion || ''),
+          vencimientoCalibracion: String(data.vencimientoCalibracion || ''),
+          estadoActual: validEstado(data.estadoActual),
+          estadoActual2: String(data.estadoActual2 || ''),
+          certificado: String(data.certificado || ''),
+          grEnvio: String(data.grEnvio || ''),
+          fechaEnvio: String(data.fechaEnvio || ''),
+          grRecepcion: String(data.grRecepcion || ''),
+          fechaRecepcion: String(data.fechaRecepcion || ''),
+          ubicacionActual: validUbicacion(data.ubicacionActual),
+          dni: String(data.dni || ''),
+          nombreApellido: String(data.nombreApellido || ''),
+          cargo: String(data.cargo || ''),
+          area: String(data.area || ''),
+          fechaAsignacion: String(data.fechaAsignacion || ''),
+          contenedor: String(data.contenedor || ''),
+          estante: String(data.estante || ''),
+          letra: String(data.letra || ''),
+          columna: String(data.columna || ''),
+        };
+      });
+      list.sort((a, b) => a.indice - b.indice);
+      onUpdate(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export function subscribeToPersonnel(
+  userEmail: string,
+  isAdmin: boolean,
+  onUpdate: (personnel: PersonnelMember[]) => void
+): Unsubscribe {
+  const path = `workspaces/${WORKSPACE_ID}/personnel`;
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'personnel');
+  const q = isAdmin
+    ? query(colRef, where('workspaceId', '==', WORKSPACE_ID))
+    : query(
+        colRef,
+        where('workspaceId', '==', WORKSPACE_ID),
+        where('allowedEmails', 'array-contains', normalizeEmail(userEmail))
+      );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: PersonnelMember[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          dni: String(data.dni || ''),
+          nombreApellido: String(data.nombreApellido || ''),
+          cargo: String(data.cargo || ''),
+          area: String(data.area || ''),
+          estado: data.estado === 'INACTIVO' ? 'INACTIVO' : 'ACTIVO',
+        };
+      });
+      list.sort((a, b) =>
+        a.nombreApellido.localeCompare(b.nombreApellido, 'es')
+      );
+      onUpdate(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export function subscribeToAuthorizedUsers(
+  onUpdate: (members: AuthorizedMemberDoc[]) => void
+): Unsubscribe {
+  const path = 'authorizedUsers';
+  return onSnapshot(
+    collection(db, 'authorizedUsers'),
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as AuthorizedMemberDoc);
+      list.sort((a, b) => a.email.localeCompare(b.email));
+      onUpdate(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export function subscribeToAccessRequests(
+  onUpdate: (requests: AccessRequestDoc[]) => void
+): Unsubscribe {
+  const path = 'accessRequests';
+  return onSnapshot(
+    collection(db, 'accessRequests'),
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as AccessRequestDoc);
+      onUpdate(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function saveEquipmentToFirestore(
+  item: EquipmentItem,
+  isNew: boolean,
+  allowedEmails: string[],
+  uid: string
+): Promise<void> {
+  const safeId = sanitizeDocId(item.id, 'eq');
+  const path = `workspaces/${WORKSPACE_ID}/equipment/${safeId}`;
+  const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+  const fields = buildEquipmentFields(item, allowedEmails);
+
+  try {
+    if (isNew) {
+      await setDoc(ref, {
+        ...fields,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const { workspaceId: _w, allowedEmails: _a, ...mutableFields } = fields;
+      await updateDoc(ref, {
+        ...mutableFields,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      path
+    );
+  }
+}
+
+export async function deleteEquipmentFromFirestore(id: string): Promise<void> {
+  const safeId = sanitizeDocId(id, 'eq');
+  const path = `workspaces/${WORKSPACE_ID}/equipment/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function savePersonnelToFirestore(
+  person: PersonnelMember,
+  isNew: boolean,
+  allowedEmails: string[],
+  uid: string
+): Promise<void> {
+  const safeId = sanitizeDocId(person.id, 'per');
+  const path = `workspaces/${WORKSPACE_ID}/personnel/${safeId}`;
+  const ref = doc(db, 'workspaces', WORKSPACE_ID, 'personnel', safeId);
+  const fields = buildPersonnelFields(person, allowedEmails);
+
+  try {
+    if (isNew) {
+      await setDoc(ref, {
+        ...fields,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const { workspaceId: _w, allowedEmails: _a, ...mutableFields } = fields;
+      await updateDoc(ref, {
+        ...mutableFields,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      path
+    );
+  }
+}
+
+export async function deletePersonnelFromFirestore(id: string): Promise<void> {
+  const safeId = sanitizeDocId(id, 'per');
+  const path = `workspaces/${WORKSPACE_ID}/personnel/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'workspaces', WORKSPACE_ID, 'personnel', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+async function commitInChunks(
+  ops: Array<(batch: ReturnType<typeof writeBatch>) => void>,
+  path: string,
+  operationType: OperationType
+): Promise<void> {
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+    const chunk = ops.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    chunk.forEach((fn) => fn(batch));
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, operationType, path);
+    }
+  }
+}
+
+export async function batchImportEquipmentToFirestore(
+  newItems: EquipmentItem[],
+  mode: 'append' | 'replace',
+  existingIds: string[],
+  allowedEmails: string[],
+  uid: string
+): Promise<void> {
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+  if (mode === 'replace') {
+    existingIds.forEach((id) => {
+      const safeId = sanitizeDocId(id, 'eq');
+      const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+      ops.push((b) => b.delete(ref));
+    });
+  }
+
+  newItems.forEach((item, idx) => {
+    const safeId = sanitizeDocId(item.id || `imp-${Date.now()}-${idx}`, 'imp');
+    const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+    const fields = buildEquipmentFields(item, allowedEmails);
+    ops.push((b) =>
+      b.set(ref, {
+        ...fields,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  await commitInChunks(
+    ops,
+    `workspaces/${WORKSPACE_ID}/equipment`,
+    OperationType.WRITE
+  );
+}
+
+export async function batchImportPersonnelToFirestore(
+  members: PersonnelMember[],
+  mode: 'append' | 'replace',
+  existingIds: string[],
+  allowedEmails: string[],
+  uid: string
+): Promise<void> {
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+  if (mode === 'replace') {
+    existingIds.forEach((id) => {
+      const safeId = sanitizeDocId(id, 'per');
+      const ref = doc(db, 'workspaces', WORKSPACE_ID, 'personnel', safeId);
+      ops.push((b) => b.delete(ref));
+    });
+  }
+
+  members.forEach((member, idx) => {
+    const safeId = sanitizeDocId(
+      member.id || `per-imp-${Date.now()}-${idx}`,
+      'per'
+    );
+    const ref = doc(db, 'workspaces', WORKSPACE_ID, 'personnel', safeId);
+    const fields = buildPersonnelFields(member, allowedEmails);
+    ops.push((b) =>
+      b.set(ref, {
+        ...fields,
+        createdByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  await commitInChunks(
+    ops,
+    `workspaces/${WORKSPACE_ID}/personnel`,
+    OperationType.WRITE
+  );
+}
+
+export async function clearWorkspaceDataInFirestore(
+  target: 'equipment' | 'personnel' | 'all',
+  equipmentIds: string[],
+  personnelIds: string[]
+): Promise<void> {
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+  if (target === 'equipment' || target === 'all') {
+    equipmentIds.forEach((id) => {
+      const safeId = sanitizeDocId(id, 'eq');
+      ops.push((b) =>
+        b.delete(doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId))
+      );
+    });
+  }
+
+  if (target === 'personnel' || target === 'all') {
+    personnelIds.forEach((id) => {
+      const safeId = sanitizeDocId(id, 'per');
+      ops.push((b) =>
+        b.delete(doc(db, 'workspaces', WORKSPACE_ID, 'personnel', safeId))
+      );
+    });
+  }
+
+  await commitInChunks(
+    ops,
+    `workspaces/${WORKSPACE_ID}`,
+    OperationType.DELETE
+  );
+}
+
+async function syncAllowedEmailsAcrossWorkspace(
+  nextAllowedEmails: string[],
+  nextEditorEmails: string[],
+  equipmentIds: string[],
+  personnelIds: string[]
+): Promise<void> {
+  const cleanAllowed = ensureAllowedEmailsList(nextAllowedEmails);
+  const cleanEditors = ensureAllowedEmailsList(nextEditorEmails);
+
+  try {
+    await updateDoc(doc(db, 'workspaces', WORKSPACE_ID), {
+      allowedEmails: cleanAllowed,
+      editorEmails: cleanEditors,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${WORKSPACE_ID}`
+    );
+  }
+
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  equipmentIds.forEach((id) => {
+    const safeId = sanitizeDocId(id, 'eq');
+    ops.push((b) =>
+      b.update(doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId), {
+        allowedEmails: cleanAllowed,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+  personnelIds.forEach((id) => {
+    const safeId = sanitizeDocId(id, 'per');
+    ops.push((b) =>
+      b.update(doc(db, 'workspaces', WORKSPACE_ID, 'personnel', safeId), {
+        allowedEmails: cleanAllowed,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  if (ops.length > 0) {
+    await commitInChunks(
+      ops,
+      `workspaces/${WORKSPACE_ID}`,
+      OperationType.UPDATE
+    );
+  }
+}
+
+export async function addOrUpdateAuthorizedMember(params: {
+  email: string;
+  displayName: string;
+  role: 'EDITOR' | 'VIEWER';
+  adminUid: string;
+  currentWorkspace: WorkspaceDoc;
+  equipmentIds: string[];
+  personnelIds: string[];
+  requestUidToApprove?: string;
+}): Promise<void> {
+  const emailLower = normalizeEmail(params.email);
+  if (!emailLower || emailLower === BOOTSTRAP_ADMIN_EMAIL) return;
+
+  const authPath = `authorizedUsers/${emailLower}`;
+  const authRef = doc(db, 'authorizedUsers', emailLower);
+
+  try {
+    const existing = await getDoc(authRef);
+    const cleanName = clampStr(
+      params.displayName || emailLower,
+      BLUEPRINT_MAX.displayName
+    );
+    if (!existing.exists()) {
+      await setDoc(authRef, {
+        email: emailLower,
+        displayName: cleanName,
+        role: params.role,
+        addedByUid: params.adminUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(authRef, {
+        displayName: cleanName,
+        role: params.role,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, authPath);
+  }
+
+  const nextAllowed = ensureAllowedEmailsList([
+    ...params.currentWorkspace.allowedEmails,
+    emailLower,
+  ]);
+  const editorsSet = new Set(
+    ensureAllowedEmailsList(params.currentWorkspace.editorEmails)
+  );
+  if (params.role === 'EDITOR') {
+    editorsSet.add(emailLower);
+  } else {
+    editorsSet.delete(emailLower);
+    editorsSet.add(BOOTSTRAP_ADMIN_EMAIL);
+  }
+
+  await syncAllowedEmailsAcrossWorkspace(
+    nextAllowed,
+    Array.from(editorsSet),
+    params.equipmentIds,
+    params.personnelIds
+  );
+
+  if (params.requestUidToApprove) {
+    const reqPath = `accessRequests/${params.requestUidToApprove}`;
+    try {
+      await updateDoc(doc(db, 'accessRequests', params.requestUidToApprove), {
+        status: 'APPROVED',
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, reqPath);
+    }
+  }
+}
+
+export async function removeAuthorizedMember(params: {
+  email: string;
+  currentWorkspace: WorkspaceDoc;
+  equipmentIds: string[];
+  personnelIds: string[];
+}): Promise<void> {
+  const emailLower = normalizeEmail(params.email);
+  if (!emailLower || emailLower === BOOTSTRAP_ADMIN_EMAIL) return;
+
+  const authPath = `authorizedUsers/${emailLower}`;
+  try {
+    await deleteDoc(doc(db, 'authorizedUsers', emailLower));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, authPath);
+  }
+
+  const nextAllowed = params.currentWorkspace.allowedEmails.filter(
+    (e) => normalizeEmail(e) !== emailLower
+  );
+  const nextEditors = params.currentWorkspace.editorEmails.filter(
+    (e) => normalizeEmail(e) !== emailLower
+  );
+
+  await syncAllowedEmailsAcrossWorkspace(
+    nextAllowed,
+    nextEditors,
+    params.equipmentIds,
+    params.personnelIds
+  );
+}
+
+export async function rejectAccessRequest(uid: string): Promise<void> {
+  const path = `accessRequests/${uid}`;
+  try {
+    await updateDoc(doc(db, 'accessRequests', uid), {
+      status: 'REJECTED',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}

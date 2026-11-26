@@ -1,0 +1,96 @@
+export type EstadoActual = 'VIGENTE' | 'POR CALIBRAR' | 'VENCIDO';
+
+export type FrecuenciaCalibracion =
+  | 'ANUAL'
+  | 'SEMESTRAL'
+  | 'TRIMESTRAL'
+  | 'MENSUAL'
+  | 'NO APLICA';
+
+export type UbicacionActual = 'OBRA' | 'ALMACEN' | 'LABORATORIO' | 'TALLER';
+
+export interface EquipmentItem {
+  id: string;
+  // A. Identificación del Equipo (Cols 1-9)
+  indice: number;
+  codigoSical: string;
+  descripcion: string;
+  tipo: string;
+  unidad: string;
+  cantidad: number;
+  serie: string;
+  marca: string;
+  modelo: string;
+
+  // B. Calibración y Estado (Cols 10-14, 25-26)
+  frecuenciaCalibracion: FrecuenciaCalibracion;
+  fechaCalibracion: string; // YYYY-MM-DD or ''
+  vencimientoCalibracion: string; // YYYY-MM-DD or ''
+  estadoActual: EstadoActual;
+  estadoActual2: string;
+  certificado: string;
+
+  // C. Guías y Ubicación (Cols 15-19)
+  grEnvio: string;
+  fechaEnvio: string; // YYYY-MM-DD or ''
+  grRecepcion: string;
+  fechaRecepcion: string; // YYYY-MM-DD or ''
+  ubicacionActual: UbicacionActual;
+
+  // D. Asignación de Personal (Cols 20-24)
+  dni: string;
+  nombreApellido: string;
+  cargo: string;
+  area: string;
+  fechaAsignacion: string; // YYYY-MM-DD or ''
+
+  // E. Ubicación Física en Almacén (Cols 27-30)
+  contenedor: string;
+  estante: string;
+  letra: string;
+  columna: string;
+}
+
+export interface PersonnelMember {
+  id: string;
+  dni: string;
+  nombreApellido: string;
+  cargo: string;
+  area: string;
+  estado: 'ACTIVO' | 'INACTIVO';
+}
+
+export type ViewTab =
+  | 'inventario'
+  | 'calibraciones'
+  | 'guias'
+  | 'almacen'
+  | 'personal';
+
+export type ColumnGroupPreset =
+  | 'all'
+  | 'identificacion'
+  | 'calibracion'
+  | 'logistica'
+  | 'personal_almacen';
+
+export interface FilterState {
+  search: string;
+  estadoActual: string;
+  estadoActual2: string;
+  ubicacionActual: string;
+  tipo: string;
+  marca: string;
+  frecuencia: string;
+  area: string;
+  contenedor: string;
+  soloAsignados: 'all' | 'assigned' | 'unassigned';
+  disponibilidad: 'all' | 'DISPONIBLE' | 'SIN_STOCK';
+}
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface SortConfig {
+  key: keyof EquipmentItem | 'dg';
+  direction: SortDirection;
+}

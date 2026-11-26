@@ -1,0 +1,404 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email is string;
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && userEmail() == 'aninetorres351@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 254 && id.matches('^[a-zA-Z0-9_.+\\-@]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedStringArray(arr, maxSize) {
+      return arr is list && arr.size() >= 1 && arr.size() <= maxSize && arr[0] is string;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.role in ['ADMIN', 'MEMBER']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'addedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'addedByUid', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 160
+        && data.role in ['EDITOR', 'VIEWER']
+        && isValidId(data.addedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 160
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['name', 'ownerUid', 'ownerEmail', 'allowedEmails', 'editorEmails', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerUid', 'ownerEmail', 'allowedEmails', 'editorEmails', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && isValidId(data.ownerUid)
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254
+        && isBoundedStringArray(data.allowedEmails, 25)
+        && isBoundedStringArray(data.editorEmails, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEquipment(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'allowedEmails', 'indice', 'codigoSical', 'descripcion',
+          'tipo', 'unidad', 'cantidad', 'serie', 'marca', 'modelo',
+          'frecuenciaCalibracion', 'fechaCalibracion', 'vencimientoCalibracion',
+          'estadoActual', 'estadoActual2', 'certificado', 'grEnvio', 'fechaEnvio',
+          'grRecepcion', 'fechaRecepcion', 'ubicacionActual', 'dni',
+          'nombreApellido', 'cargo', 'area', 'fechaAsignacion', 'contenedor',
+          'estante', 'letra', 'columna', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'allowedEmails', 'indice', 'codigoSical', 'descripcion',
+          'tipo', 'unidad', 'cantidad', 'serie', 'marca', 'modelo',
+          'frecuenciaCalibracion', 'fechaCalibracion', 'vencimientoCalibracion',
+          'estadoActual', 'estadoActual2', 'certificado', 'grEnvio', 'fechaEnvio',
+          'grRecepcion', 'fechaRecepcion', 'ubicacionActual', 'dni',
+          'nombreApellido', 'cargo', 'area', 'fechaAsignacion', 'contenedor',
+          'estante', 'letra', 'columna', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.workspaceId)
+        && isBoundedStringArray(data.allowedEmails, 25)
+        && data.indice is number
+        && data.codigoSical is string && data.codigoSical.size() <= 120
+        && data.descripcion is string && data.descripcion.size() <= 300
+        && data.tipo is string && data.tipo.size() <= 80
+        && data.unidad is string && data.unidad.size() <= 40
+        && data.cantidad is number
+        && data.serie is string && data.serie.size() <= 120
+        && data.marca is string && data.marca.size() <= 120
+        && data.modelo is string && data.modelo.size() <= 120
+        && data.frecuenciaCalibracion in ['ANUAL', 'SEMESTRAL', 'TRIMESTRAL', 'MENSUAL', 'NO APLICA']
+        && data.fechaCalibracion is string && data.fechaCalibracion.size() <= 20
+        && data.vencimientoCalibracion is string && data.vencimientoCalibracion.size() <= 20
+        && data.estadoActual in ['VIGENTE', 'POR CALIBRAR', 'VENCIDO']
+        && data.estadoActual2 is string && data.estadoActual2.size() <= 120
+        && data.certificado is string && data.certificado.size() <= 160
+        && data.grEnvio is string && data.grEnvio.size() <= 120
+        && data.fechaEnvio is string && data.fechaEnvio.size() <= 20
+        && data.grRecepcion is string && data.grRecepcion.size() <= 120
+        && data.fechaRecepcion is string && data.fechaRecepcion.size() <= 20
+        && data.ubicacionActual in ['OBRA', 'ALMACEN', 'LABORATORIO', 'TALLER']
+        && data.dni is string && data.dni.size() <= 30
+        && data.nombreApellido is string && data.nombreApellido.size() <= 200
+        && data.cargo is string && data.cargo.size() <= 160
+        && data.area is string && data.area.size() <= 160
+        && data.fechaAsignacion is string && data.fechaAsignacion.size() <= 20
+        && data.contenedor is string && data.contenedor.size() <= 40
+        && data.estante is string && data.estante.size() <= 40
+        && data.letra is string && data.letra.size() <= 20
+        && data.columna is string && data.columna.size() <= 40
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonnel(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'allowedEmails', 'dni', 'nombreApellido',
+          'cargo', 'area', 'estado', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'allowedEmails', 'dni', 'nombreApellido',
+          'cargo', 'area', 'estado', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.workspaceId)
+        && isBoundedStringArray(data.allowedEmails, 25)
+        && data.dni is string && data.dni.size() <= 30
+        && data.nombreApellido is string && data.nombreApellido.size() <= 200
+        && data.cargo is string && data.cargo.size() <= 160
+        && data.area is string && data.area.size() <= 160
+        && data.estado in ['ACTIVO', 'INACTIVO']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isWorkspaceReader(workspaceId) {
+      return isAdmin() || (
+        isVerified()
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && userEmail() in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails
+      );
+    }
+
+    function isWorkspaceEditor(workspaceId) {
+      return isAdmin() || (
+        isVerified()
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && userEmail() in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.editorEmails
+      );
+    }
+
+    // --- Admins Collection (Read-only from client to prevent self-elevation) ---
+    match /admins/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // --- User Profiles (Strict PII Isolation) ---
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && (incoming().role == 'MEMBER' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Authorized Teammate Emails ---
+    match /authorizedUsers/{emailKey} {
+      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || emailKey == userEmail());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isAdmin()
+        && isValidEmailDocId(emailKey)
+        && isValidAuthorizedUser(incoming())
+        && incoming().email.lower() == emailKey
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidEmailDocId(emailKey)
+        && isValidAuthorizedUser(incoming())
+        && incoming().email == existing().email
+        && incoming().addedByUid == existing().addedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt']);
+      allow delete: if isAdmin() && isValidEmailDocId(emailKey);
+    }
+
+    // --- Access Requests from Team Link Visitors ---
+    match /accessRequests/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidAccessRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(userId)
+        && isValidAccessRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status == 'PENDING' || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Shared Workspace & Subcollections ---
+    match /workspaces/{workspaceId} {
+      allow get: if isVerified() && isValidId(workspaceId) && (isAdmin() || userEmail() in existing().allowedEmails);
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'allowedEmails', 'editorEmails', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(workspaceId);
+
+      // Equipment Subcollection (Master Gate + Query Enforcer)
+      match /equipment/{equipmentId} {
+        allow get: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(equipmentId)
+          && isWorkspaceReader(workspaceId);
+        allow list: if isVerified()
+          && (
+            (isBootstrappedAdmin() && existing().workspaceId == workspaceId)
+            || (existing().workspaceId == workspaceId && userEmail() in existing().allowedEmails)
+          );
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(equipmentId)
+          && isValidEquipment(incoming())
+          && incoming().workspaceId == workspaceId
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceEditor(workspaceId)
+          && incoming().allowedEmails == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails;
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(equipmentId)
+          && isValidEquipment(incoming())
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isAdmin()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['allowedEmails', 'updatedAt'])
+            )
+            || (
+              isWorkspaceEditor(workspaceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'indice', 'codigoSical', 'descripcion', 'tipo', 'unidad', 'cantidad',
+                'serie', 'marca', 'modelo', 'frecuenciaCalibracion',
+                'fechaCalibracion', 'vencimientoCalibracion', 'estadoActual',
+                'estadoActual2', 'certificado', 'grEnvio', 'fechaEnvio',
+                'grRecepcion', 'fechaRecepcion', 'ubicacionActual', 'dni',
+                'nombreApellido', 'cargo', 'area', 'fechaAsignacion',
+                'contenedor', 'estante', 'letra', 'columna', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(equipmentId)
+          && isWorkspaceEditor(workspaceId);
+      }
+
+      // Personnel Subcollection (Master Gate + Query Enforcer)
+      match /personnel/{personnelId} {
+        allow get: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(personnelId)
+          && isWorkspaceReader(workspaceId);
+        allow list: if isVerified()
+          && (
+            (isBootstrappedAdmin() && existing().workspaceId == workspaceId)
+            || (existing().workspaceId == workspaceId && userEmail() in existing().allowedEmails)
+          );
+        allow create: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(personnelId)
+          && isValidPersonnel(incoming())
+          && incoming().workspaceId == workspaceId
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceEditor(workspaceId)
+          && incoming().allowedEmails == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails;
+        allow update: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(personnelId)
+          && isValidPersonnel(incoming())
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isAdmin()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['allowedEmails', 'updatedAt'])
+            )
+            || (
+              isWorkspaceEditor(workspaceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'dni', 'nombreApellido', 'cargo', 'area', 'estado', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified()
+          && isValidId(workspaceId)
+          && isValidId(personnelId)
+          && isWorkspaceEditor(workspaceId);
+      }
+    }
+  }
+}

@@ -1,0 +1,322 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with PII isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN", "MEMBER"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Authorized teammate allowed to access the shared SEPCON workspace.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["EDITOR", "VIEWER"]
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "addedByUid", "createdAt", "updatedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Request from a signed-in Google user asking the admin for workspace access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REJECTED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "status", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Shared SEPCON equipment and calibration control workspace.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "allowedEmails": {
+          "type": "array"
+        },
+        "editorEmails": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "ownerUid", "ownerEmail", "allowedEmails", "editorEmails", "createdAt", "updatedAt"]
+    },
+    "Equipment": {
+      "title": "Equipment",
+      "description": "30-column Equipment and Calibration control record inside a workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "allowedEmails": {
+          "type": "array"
+        },
+        "indice": { "type": "number" },
+        "codigoSical": { "type": "string", "maxLength": 120 },
+        "descripcion": { "type": "string", "maxLength": 300 },
+        "tipo": { "type": "string", "maxLength": 80 },
+        "unidad": { "type": "string", "maxLength": 40 },
+        "cantidad": { "type": "number" },
+        "serie": { "type": "string", "maxLength": 120 },
+        "marca": { "type": "string", "maxLength": 120 },
+        "modelo": { "type": "string", "maxLength": 120 },
+        "frecuenciaCalibracion": {
+          "type": "string",
+          "enum": ["ANUAL", "SEMESTRAL", "TRIMESTRAL", "MENSUAL", "NO APLICA"]
+        },
+        "fechaCalibracion": { "type": "string", "maxLength": 20 },
+        "vencimientoCalibracion": { "type": "string", "maxLength": 20 },
+        "estadoActual": {
+          "type": "string",
+          "enum": ["VIGENTE", "POR CALIBRAR", "VENCIDO"]
+        },
+        "estadoActual2": { "type": "string", "maxLength": 120 },
+        "certificado": { "type": "string", "maxLength": 160 },
+        "grEnvio": { "type": "string", "maxLength": 120 },
+        "fechaEnvio": { "type": "string", "maxLength": 20 },
+        "grRecepcion": { "type": "string", "maxLength": 120 },
+        "fechaRecepcion": { "type": "string", "maxLength": 20 },
+        "ubicacionActual": {
+          "type": "string",
+          "enum": ["OBRA", "ALMACEN", "LABORATORIO", "TALLER"]
+        },
+        "dni": { "type": "string", "maxLength": 30 },
+        "nombreApellido": { "type": "string", "maxLength": 200 },
+        "cargo": { "type": "string", "maxLength": 160 },
+        "area": { "type": "string", "maxLength": 160 },
+        "fechaAsignacion": { "type": "string", "maxLength": 20 },
+        "contenedor": { "type": "string", "maxLength": 40 },
+        "estante": { "type": "string", "maxLength": 40 },
+        "letra": { "type": "string", "maxLength": 20 },
+        "columna": { "type": "string", "maxLength": 40 },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "allowedEmails",
+        "indice",
+        "codigoSical",
+        "descripcion",
+        "tipo",
+        "unidad",
+        "cantidad",
+        "serie",
+        "marca",
+        "modelo",
+        "frecuenciaCalibracion",
+        "fechaCalibracion",
+        "vencimientoCalibracion",
+        "estadoActual",
+        "estadoActual2",
+        "certificado",
+        "grEnvio",
+        "fechaEnvio",
+        "grRecepcion",
+        "fechaRecepcion",
+        "ubicacionActual",
+        "dni",
+        "nombreApellido",
+        "cargo",
+        "area",
+        "fechaAsignacion",
+        "contenedor",
+        "estante",
+        "letra",
+        "columna",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Personnel": {
+      "title": "Personnel",
+      "description": "Company worker record used for equipment custody and DNI autofill.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "allowedEmails": {
+          "type": "array"
+        },
+        "dni": { "type": "string", "maxLength": 30 },
+        "nombreApellido": { "type": "string", "maxLength": 200 },
+        "cargo": { "type": "string", "maxLength": 160 },
+        "area": { "type": "string", "maxLength": 160 },
+        "estado": {
+          "type": "string",
+          "enum": ["ACTIVO", "INACTIVO"]
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "allowedEmails",
+        "dni",
+        "nombreApellido",
+        "cargo",
+        "area",
+        "estado",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile records"
+    },
+    "/authorizedUsers/{emailLower}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Whitelist of authorized team member emails and roles"
+    },
+    "/accessRequests/{userId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Pending access requests from new users opening the shared link"
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Shared SEPCON workspace configuration and member lists"
+    },
+    "/workspaces/{workspaceId}/equipment/{equipmentId}": {
+      "schema": { "$ref": "#/entities/Equipment" },
+      "description": "Shared equipment and calibration inventory records"
+    },
+    "/workspaces/{workspaceId}/personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/Personnel" },
+      "description": "Shared personnel directory records"
+    }
+  }
+}

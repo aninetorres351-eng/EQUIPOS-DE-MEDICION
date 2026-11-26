@@ -1,0 +1,884 @@
+import {
+  EquipmentItem,
+  EstadoActual,
+  FrecuenciaCalibracion,
+  PersonnelMember,
+  UbicacionActual,
+} from '../types/equipment';
+
+/**
+ * Computes Días de Gestión / Vigencia (DG):
+ * difference in calendar days between vencimientoCalibracion and today.
+ * Returns null when vencimientoCalibracion is empty (replaces Excel's #¡VALOR!).
+ */
+export function calculateDG(vencimiento: string): number | null {
+  if (!vencimiento) return null;
+  const parts = vencimiento.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+
+  const [year, month, day] = parts;
+  const expDate = new Date(year, month - 1, day);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const diffMs = expDate.getTime() - today.getTime();
+  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Formats an ISO YYYY-MM-DD date string into DD/MM/YYYY for tabular display.
+ */
+export function formatDateDisplay(isoDate: string): string {
+  if (!isoDate) return '—';
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+/**
+ * Computes expiration date (YYYY-MM-DD) from calibration date and frequency.
+ */
+export function computeExpirationDate(
+  fechaCalibracion: string,
+  frecuencia: FrecuenciaCalibracion
+): string {
+  if (!fechaCalibracion || frecuencia === 'NO APLICA') return '';
+  const parts = fechaCalibracion.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return '';
+
+  const [year, month, day] = parts;
+  const date = new Date(year, month - 1, day);
+
+  switch (frecuencia) {
+    case 'ANUAL':
+      date.setFullYear(date.getFullYear() + 1);
+      break;
+    case 'SEMESTRAL':
+      date.setMonth(date.getMonth() + 6);
+      break;
+    case 'TRIMESTRAL':
+      date.setMonth(date.getMonth() + 3);
+      break;
+    case 'MENSUAL':
+      date.setMonth(date.getMonth() + 1);
+      break;
+  }
+
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Infers EstadoActual from expiration date.
+ */
+export function inferEstadoFromVencimiento(vencimiento: string): EstadoActual {
+  const dg = calculateDG(vencimiento);
+  if (dg === null) return 'POR CALIBRAR';
+  if (dg < 0) return 'VENCIDO';
+  if (dg <= 30) return 'POR CALIBRAR';
+  return 'VIGENTE';
+}
+
+export function inferEstado2(
+  estado: EstadoActual,
+  ubicacion: UbicacionActual
+): string {
+  if (estado === 'VENCIDO') {
+    return ubicacion === 'OBRA' ? 'VENCIDO EN OBRA' : 'VENCIDO EN ALMACEN';
+  }
+  if (estado === 'POR CALIBRAR') {
+    return ubicacion === 'OBRA'
+      ? 'PENDIENTE DE ENVIO A OBRA'
+      : 'PENDIENTE DE CALIBRACION';
+  }
+  return ubicacion === 'OBRA' ? 'OPERATIVO EN OBRA' : 'OPERATIVO EN ALMACEN';
+}
+
+export function createEmptyEquipment(nextIndex: number): EquipmentItem {
+  return {
+    id: `eq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    indice: nextIndex,
+    codigoSical: '',
+    descripcion: '',
+    tipo: 'BIENES',
+    unidad: 'UND',
+    cantidad: 1,
+    serie: '',
+    marca: '',
+    modelo: '',
+    frecuenciaCalibracion: 'ANUAL',
+    fechaCalibracion: '',
+    vencimientoCalibracion: '',
+    estadoActual: 'POR CALIBRAR',
+    estadoActual2: 'PENDIENTE DE CALIBRACION',
+    certificado: '',
+    grEnvio: '',
+    fechaEnvio: '',
+    grRecepcion: '',
+    fechaRecepcion: '',
+    ubicacionActual: 'ALMACEN',
+    dni: '',
+    nombreApellido: '',
+    cargo: '',
+    area: '',
+    fechaAsignacion: '',
+    contenedor: '',
+    estante: '',
+    letra: '',
+    columna: '',
+  };
+}
+
+const CSV_HEADERS = [
+  'INDICE',
+  'CODIGO SICAL',
+  'DESCRIPCION DEL EQUIPO',
+  'TIPO',
+  'UNIDAD',
+  'CANTIDAD',
+  'SERIE',
+  'MARCA',
+  'MODELO',
+  'FRECUENCIA DE CALIBRACION',
+  'FECHA DE CALIBRACION',
+  'VENCIMIENTO DE CALIBRACION',
+  'ESTADO ACTUAL',
+  'ESTADO ACTUAL 2',
+  'GR DE ENVIO',
+  'FECHA DE ENVIO',
+  'GR DE RECEPCION',
+  'FECHA DE RECEPCION',
+  'UBICACION ACTUAL',
+  'DNI',
+  'NOMBRE Y APELLIDO',
+  'CARGO',
+  'AREA',
+  'FECHA DE ASIGNACION',
+  'DG',
+  'CERTIFICADO',
+  'CONTENEDOR',
+  'ESTANTE',
+  'LETRA',
+  'COLUMNA',
+];
+
+function escapeCSV(val: string | number | null | undefined): string {
+  const s = val === null || val === undefined ? '' : String(val);
+  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes(';')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+export function exportEquipmentToCSV(items: EquipmentItem[]): void {
+  const rows = items.map((item) => {
+    const dg = calculateDG(item.vencimientoCalibracion);
+    return [
+      item.indice,
+      item.codigoSical,
+      item.descripcion,
+      item.tipo,
+      item.unidad,
+      item.cantidad.toFixed(2),
+      item.serie,
+      item.marca,
+      item.modelo,
+      item.frecuenciaCalibracion,
+      formatDateDisplay(item.fechaCalibracion) === '—' ? '' : item.fechaCalibracion,
+      formatDateDisplay(item.vencimientoCalibracion) === '—'
+        ? ''
+        : item.vencimientoCalibracion,
+      item.estadoActual,
+      item.estadoActual2,
+      item.grEnvio,
+      item.fechaEnvio,
+      item.grRecepcion,
+      item.fechaRecepcion,
+      item.ubicacionActual,
+      item.dni,
+      item.nombreApellido,
+      item.cargo,
+      item.area,
+      item.fechaAsignacion,
+      dg === null ? 'SIN FECHA' : dg,
+      item.certificado,
+      item.contenedor,
+      item.estante,
+      item.letra,
+      item.columna,
+    ]
+      .map(escapeCSV)
+      .join(',');
+  });
+
+  const csvContent = '\uFEFF' + [CSV_HEADERS.join(','), ...rows].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.setAttribute('download', `control_equipos_${todayStr}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function normalizeDateInput(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  // Support DD/MM/YYYY
+  const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slashMatch) {
+    const [, d, m, y] = slashMatch;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function parseCSVLine(line: string, delimiter: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+export function downloadEquipmentTemplateCSV(): void {
+  const sampleRow = [
+    1,
+    '8080-000-0100',
+    'EJEMPLO MANOMETRO DIGITAL 0-5000 PSI',
+    'BIENES',
+    'UND',
+    '1.00',
+    'SER-12345',
+    'FLUKE',
+    '700G',
+    'ANUAL',
+    '2026-01-15',
+    '2027-01-15',
+    'VIGENTE',
+    'OPERATIVO EN ALMACEN',
+    '',
+    '',
+    '',
+    '',
+    'ALMACEN',
+    '44891203',
+    'CARLOS MENDOZA RUIZ',
+    'SUPERVISOR MECANICO',
+    'MONTAJE INDUSTRIAL',
+    '2026-01-20',
+    '',
+    'CERT-2026-001',
+    '1',
+    '2',
+    'A',
+    '1',
+  ]
+    .map(escapeCSV)
+    .join(',');
+
+  const csvContent = '\uFEFF' + [CSV_HEADERS.join(','), sampleRow].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', 'plantilla_control_equipos_30col.csv');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function detectDelimiter(line: string): string {
+  const tabs = line.match(/\t/g)?.length || 0;
+  const semis = line.match(/;/g)?.length || 0;
+  const commas = line.match(/,/g)?.length || 0;
+  if (tabs >= semis && tabs >= commas && tabs > 0) return '\t';
+  if (semis > commas) return ';';
+  return ',';
+}
+
+export function parseCSVToEquipment(
+  csvText: string,
+  startIndex: number
+): EquipmentItem[] {
+  const cleanText = csvText.replace(/^\uFEFF/, '').trim();
+  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) return [];
+
+  const firstLine = lines[0];
+  const delimiter = detectDelimiter(firstLine);
+  const firstCols = parseCSVLine(firstLine, delimiter).map((h) =>
+    h
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+  );
+
+  const hasHeaderRow = firstCols.some(
+    (h) =>
+      h.includes('CODIGO') ||
+      h.includes('DESCRIPCION') ||
+      h.includes('SERIE') ||
+      h.includes('INDICE')
+  );
+
+  const headers = hasHeaderRow ? firstCols : CSV_HEADERS;
+  const dataLines = hasHeaderRow ? lines.slice(1) : lines;
+  if (dataLines.length === 0) return [];
+
+  const getCol = (row: string[], ...candidates: string[]): string => {
+    for (const c of candidates) {
+      const idx = headers.findIndex((h) => h.includes(c));
+      if (idx !== -1 && row[idx] !== undefined) return row[idx].trim();
+    }
+    return '';
+  };
+
+  return dataLines
+    .map((line, i) => {
+      const cols = parseCSVLine(line, delimiter);
+      if (cols.every((c) => c.trim() === '')) return null;
+
+      const codigoSical = getCol(cols, 'CODIGO SICAL', 'CODIGO');
+      const descripcion = getCol(cols, 'DESCRIPCION');
+      const serie = getCol(cols, 'SERIE');
+      if (!codigoSical && !descripcion && !serie) return null;
+
+      const freqRaw = getCol(cols, 'FRECUENCIA').toUpperCase();
+      const validFreq: FrecuenciaCalibracion =
+        freqRaw === 'ANUAL' ||
+        freqRaw === 'SEMESTRAL' ||
+        freqRaw === 'TRIMESTRAL' ||
+        freqRaw === 'MENSUAL' ||
+        freqRaw === 'NO APLICA'
+          ? freqRaw
+          : 'ANUAL';
+
+      const ubicRaw = getCol(cols, 'UBICACION').toUpperCase();
+      const validUbic: UbicacionActual =
+        ubicRaw === 'OBRA' ||
+        ubicRaw === 'ALMACEN' ||
+        ubicRaw === 'LABORATORIO' ||
+        ubicRaw === 'TALLER'
+          ? ubicRaw
+          : 'ALMACEN';
+
+      const fechaCalibracion = normalizeDateInput(
+        getCol(cols, 'FECHA DE CALIBRACION')
+      );
+      let vencimiento = normalizeDateInput(getCol(cols, 'VENCIMIENTO'));
+      if (!vencimiento && fechaCalibracion && validFreq !== 'NO APLICA') {
+        vencimiento = computeExpirationDate(fechaCalibracion, validFreq);
+      }
+
+      const estadoRaw = getCol(cols, 'ESTADO ACTUAL').toUpperCase();
+      const validEstado: EstadoActual =
+        estadoRaw === 'VIGENTE' ||
+        estadoRaw === 'POR CALIBRAR' ||
+        estadoRaw === 'VENCIDO'
+          ? estadoRaw
+          : inferEstadoFromVencimiento(vencimiento);
+
+      const cantidadParsed = parseFloat(
+        getCol(cols, 'CANTIDAD').replace(',', '.')
+      );
+      const idxParsed = parseInt(getCol(cols, 'INDICE', 'ITEM'), 10);
+
+      return {
+        id: `imp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+        indice: !isNaN(idxParsed) ? idxParsed : startIndex + i,
+        codigoSical,
+        descripcion,
+        tipo: getCol(cols, 'TIPO') || 'BIENES',
+        unidad: getCol(cols, 'UNIDAD') || 'UND',
+        cantidad: !isNaN(cantidadParsed) ? cantidadParsed : 1,
+        serie,
+        marca: getCol(cols, 'MARCA'),
+        modelo: getCol(cols, 'MODELO'),
+        frecuenciaCalibracion: validFreq,
+        fechaCalibracion,
+        vencimientoCalibracion: vencimiento,
+        estadoActual: validEstado,
+        estadoActual2:
+          getCol(cols, 'ESTADO ACTUAL 2') || inferEstado2(validEstado, validUbic),
+        grEnvio: getCol(cols, 'GR DE ENVIO'),
+        fechaEnvio: normalizeDateInput(getCol(cols, 'FECHA DE ENVIO')),
+        grRecepcion: getCol(cols, 'GR DE RECEPCION'),
+        fechaRecepcion: normalizeDateInput(getCol(cols, 'FECHA DE RECEPCION')),
+        ubicacionActual: validUbic,
+        dni: getCol(cols, 'DNI'),
+        nombreApellido: getCol(cols, 'NOMBRE'),
+        cargo: getCol(cols, 'CARGO'),
+        area: getCol(cols, 'AREA'),
+        fechaAsignacion: normalizeDateInput(getCol(cols, 'FECHA DE ASIGNACION')),
+        certificado: getCol(cols, 'CERTIFICADO'),
+        contenedor: getCol(cols, 'CONTENEDOR'),
+        estante: getCol(cols, 'ESTANTE'),
+        letra: getCol(cols, 'LETRA'),
+        columna: getCol(cols, 'COLUMNA'),
+      } satisfies EquipmentItem;
+    })
+    .filter((item): item is EquipmentItem => item !== null);
+}
+
+export function normalizeDni(dni: string): string {
+  return dni.trim().replace(/[\s.-]+/g, '');
+}
+
+export function dniMatches(a: string, b: string): boolean {
+  const na = normalizeDni(a);
+  const nb = normalizeDni(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const stripA = na.replace(/^0+/, '');
+  const stripB = nb.replace(/^0+/, '');
+  return stripA !== '' && stripA === stripB;
+}
+
+export function findByDni<T extends { dni: string }>(
+  list: T[],
+  inputDni: string
+): T | undefined {
+  const target = normalizeDni(inputDni);
+  if (!target) return undefined;
+  return (
+    list.find((item) => normalizeDni(item.dni) === target) ||
+    list.find((item) => dniMatches(item.dni, target))
+  );
+}
+
+const PERSONNEL_HEADERS = [
+  'DNI',
+  'NOMBRE Y APELLIDO',
+  'CARGO',
+  'AREA',
+  'ESTADO',
+];
+
+export function exportPersonnelToCSV(personnel: PersonnelMember[]): void {
+  const rows = personnel.map((p) =>
+    [p.dni, p.nombreApellido, p.cargo, p.area, p.estado]
+      .map(escapeCSV)
+      .join(',')
+  );
+  const csvContent = '\uFEFF' + [PERSONNEL_HEADERS.join(','), ...rows].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.setAttribute('download', `base_personal_${todayStr}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function downloadPersonnelTemplateCSV(): void {
+  const sample = [
+    '44891203',
+    'JUAN PEREZ GOMEZ',
+    'TECNICO INSTRUMENTISTA',
+    'CALIBRACION',
+    'ACTIVO',
+  ]
+    .map(escapeCSV)
+    .join(',');
+  const csvContent = '\uFEFF' + [PERSONNEL_HEADERS.join(','), sample].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', 'plantilla_base_personal.csv');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export interface PersonnelColumnMap {
+  hasHeader: boolean;
+  dniCol: number;
+  nombreCol: number;
+  cargoCol: number;
+  areaCol: number;
+  estadoCol: number;
+}
+
+export interface ParsedPersonnelGrid {
+  rawRows: string[][];
+  suggestedMap: PersonnelColumnMap;
+}
+
+function normalizeHeaderCell(val: string): string {
+  return val
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+export function parsePersonnelGrid(rawText: string): ParsedPersonnelGrid {
+  const cleanText = rawText.replace(/^\uFEFF/, '').trim();
+  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) {
+    return {
+      rawRows: [],
+      suggestedMap: {
+        hasHeader: false,
+        dniCol: 0,
+        nombreCol: 1,
+        cargoCol: 2,
+        areaCol: 3,
+        estadoCol: 4,
+      },
+    };
+  }
+
+  const delimiter = detectDelimiter(lines[0]);
+  const rawRows = lines
+    .map((line) => parseCSVLine(line, delimiter).map((c) => c.trim()))
+    .filter((cols) => cols.some((c) => c !== ''));
+
+  if (rawRows.length === 0) {
+    return {
+      rawRows: [],
+      suggestedMap: {
+        hasHeader: false,
+        dniCol: 0,
+        nombreCol: 1,
+        cargoCol: 2,
+        areaCol: 3,
+        estadoCol: 4,
+      },
+    };
+  }
+
+  const firstNormalized = rawRows[0].map(normalizeHeaderCell);
+  const hasHeader = firstNormalized.some(
+    (h) =>
+      h.includes('DNI') ||
+      h.includes('DOCUMENTO') ||
+      h.includes('NRO DOC') ||
+      h.includes('NOMBRE') ||
+      h.includes('APELLIDO') ||
+      h.includes('TRABAJADOR') ||
+      h.includes('CARGO') ||
+      h.includes('PUESTO')
+  );
+
+  const findHeaderIdx = (...candidates: string[]): number => {
+    for (const c of candidates) {
+      const idx = firstNormalized.findIndex((h) => h.includes(c));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  if (hasHeader) {
+    const dniCol = findHeaderIdx('DNI', 'DOCUMENTO', 'NRO DOC', 'DOC');
+    const nombreCol = findHeaderIdx(
+      'NOMBRE Y APELLIDO',
+      'APELLIDOS Y NOMBRES',
+      'NOMBRE',
+      'APELLIDO',
+      'TRABAJADOR',
+      'PERSONAL'
+    );
+    const cargoCol = findHeaderIdx('CARGO', 'PUESTO', 'OCUPACION');
+    const areaCol = findHeaderIdx(
+      'AREA',
+      'DEPARTAMENTO',
+      'GERENCIA',
+      'FRENTE',
+      'PROYECTO'
+    );
+    const estadoCol = findHeaderIdx('ESTADO');
+
+    const fallbackDni = dniCol !== -1 ? dniCol : 0;
+    return {
+      rawRows,
+      suggestedMap: {
+        hasHeader: true,
+        dniCol: fallbackDni,
+        nombreCol: nombreCol !== -1 ? nombreCol : fallbackDni + 1,
+        cargoCol: cargoCol !== -1 ? cargoCol : fallbackDni + 2,
+        areaCol: areaCol !== -1 ? areaCol : fallbackDni + 3,
+        estadoCol,
+      },
+    };
+  }
+
+  // Smart content-based detection when pasted without headers
+  const sample = rawRows.slice(0, Math.min(20, rawRows.length));
+  const maxCols = Math.max(...sample.map((r) => r.length));
+
+  let bestDniCol = 0;
+  let bestDniScore = -1;
+  for (let c = 0; c < maxCols; c++) {
+    let score = 0;
+    sample.forEach((row) => {
+      const val = (row[c] || '').trim();
+      if (/^\d{8}$/.test(val)) score += 4;
+      else if (/^\d{7,9}$/.test(val)) score += 3;
+      else if (/^\d{6,10}$/.test(val)) score += 1;
+    });
+    if (score > bestDniScore) {
+      bestDniScore = score;
+      bestDniCol = c;
+    }
+  }
+
+  // Find likely Nombre column (multi-word alphabetic text)
+  let bestNombreCol = bestDniCol + 1 < maxCols ? bestDniCol + 1 : 0;
+  let bestNombreScore = -1;
+  for (let c = 0; c < maxCols; c++) {
+    if (c === bestDniCol) continue;
+    let score = 0;
+    sample.forEach((row) => {
+      const val = (row[c] || '').trim();
+      if (/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(val) && !/^\d+$/.test(val)) {
+        score += 1;
+        if (val.includes(' ')) score += 3;
+      }
+    });
+    if (score > bestNombreScore) {
+      bestNombreScore = score;
+      bestNombreCol = c;
+    }
+  }
+
+  const afterNombreCols = Array.from({ length: maxCols }, (_, i) => i).filter(
+    (c) => c > bestNombreCol && c !== bestDniCol
+  );
+
+  return {
+    rawRows,
+    suggestedMap: {
+      hasHeader: false,
+      dniCol: bestDniCol,
+      nombreCol: bestNombreCol,
+      cargoCol: afterNombreCols[0] ?? -1,
+      areaCol: afterNombreCols[1] ?? -1,
+      estadoCol: afterNombreCols[2] ?? -1,
+    },
+  };
+}
+
+export function buildPersonnelFromGrid(
+  grid: ParsedPersonnelGrid,
+  map: PersonnelColumnMap
+): PersonnelMember[] {
+  const dataRows = map.hasHeader ? grid.rawRows.slice(1) : grid.rawRows;
+  return dataRows
+    .map((cols, i) => {
+      const dni =
+        map.dniCol >= 0 && cols[map.dniCol] !== undefined
+          ? cols[map.dniCol].trim()
+          : '';
+      const nombreApellido =
+        map.nombreCol >= 0 && cols[map.nombreCol] !== undefined
+          ? cols[map.nombreCol].trim()
+          : '';
+      if (!dni && !nombreApellido) return null;
+
+      const cargo =
+        map.cargoCol >= 0 && cols[map.cargoCol] !== undefined
+          ? cols[map.cargoCol].trim()
+          : '';
+      const area =
+        map.areaCol >= 0 && cols[map.areaCol] !== undefined
+          ? cols[map.areaCol].trim()
+          : '';
+      const estadoRaw =
+        map.estadoCol >= 0 && cols[map.estadoCol] !== undefined
+          ? cols[map.estadoCol].trim().toUpperCase()
+          : '';
+
+      return {
+        id: `per-imp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+        dni,
+        nombreApellido: nombreApellido.toUpperCase(),
+        cargo: cargo.toUpperCase(),
+        area: area.toUpperCase(),
+        estado: estadoRaw === 'INACTIVO' ? 'INACTIVO' : 'ACTIVO',
+      } satisfies PersonnelMember;
+    })
+    .filter((x): x is PersonnelMember => x !== null);
+}
+
+export function parsePersonnelData(rawText: string): PersonnelMember[] {
+  const grid = parsePersonnelGrid(rawText);
+  return buildPersonnelFromGrid(grid, grid.suggestedMap);
+}
+
+
+export type AvailabilityCode = 'DISPONIBLE' | 'ASIGNADO' | 'NO_DISPONIBLE';
+
+export interface EquipmentAvailability {
+  code: AvailabilityCode;
+  label: string;
+}
+
+export function getEquipmentAvailability(
+  item: EquipmentItem
+): EquipmentAvailability {
+  const isAssigned =
+    item.dni.trim() !== '' || item.nombreApellido.trim() !== '';
+  if (isAssigned) {
+    return { code: 'ASIGNADO', label: 'Sin stock (Asignado)' };
+  }
+  if (item.ubicacionActual === 'ALMACEN') {
+    return { code: 'DISPONIBLE', label: 'Disponible' };
+  }
+  return {
+    code: 'NO_DISPONIBLE',
+    label: `Sin stock (${item.ubicacionActual})`,
+  };
+}
+
+export interface StockGroupSummary {
+  key: string;
+  descripcion: string;
+  codigos: string[];
+  totalUnidades: number;
+  disponibles: number;
+  asignados: number;
+  enTransito: number;
+  sinStock: boolean;
+  items: EquipmentItem[];
+  availableItems: EquipmentItem[];
+}
+
+export function getStockSummaryByEquipment(
+  items: EquipmentItem[]
+): StockGroupSummary[] {
+  const map = new Map<string, EquipmentItem[]>();
+
+  items.forEach((item) => {
+    const key = (item.descripcion || item.codigoSical || 'SIN DESCRIPCION')
+      .trim()
+      .toUpperCase();
+    const list = map.get(key) || [];
+    list.push(item);
+    map.set(key, list);
+  });
+
+  return Array.from(map.entries())
+    .map(([key, groupItems]) => {
+      const codigos = Array.from(
+        new Set(groupItems.map((i) => i.codigoSical).filter(Boolean))
+      );
+      const availableItems = groupItems.filter(
+        (i) => getEquipmentAvailability(i).code === 'DISPONIBLE'
+      );
+      const asignados = groupItems.filter(
+        (i) => getEquipmentAvailability(i).code === 'ASIGNADO'
+      ).length;
+      const enTransito = groupItems.length - availableItems.length - asignados;
+
+      return {
+        key,
+        descripcion: groupItems[0]?.descripcion || key,
+        codigos,
+        totalUnidades: groupItems.length,
+        disponibles: availableItems.length,
+        asignados,
+        enTransito,
+        sinStock: availableItems.length === 0,
+        items: groupItems,
+        availableItems,
+      };
+    })
+    .sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'));
+}
+
+export function exportAssignedReportToCSV(
+  items: EquipmentItem[],
+  filenamePrefix = 'reporte_equipos_asignados'
+): void {
+  const headers = [
+    'DNI',
+    'NOMBRE Y APELLIDO',
+    'CARGO',
+    'AREA',
+    'FECHA DE ASIGNACION',
+    'INDICE',
+    'CODIGO SICAL',
+    'DESCRIPCION DEL EQUIPO',
+    'SERIE',
+    'MARCA',
+    'MODELO',
+    'ESTADO ACTUAL',
+    'VENCIMIENTO CALIBRACION',
+    'DG (DIAS)',
+    'CERTIFICADO',
+    'UBICACIÓN ACTUAL',
+    'GR DE ENVIO',
+  ];
+
+  const rows = items.map((item) => {
+    const dg = calculateDG(item.vencimientoCalibracion);
+    return [
+      item.dni,
+      item.nombreApellido,
+      item.cargo,
+      item.area,
+      formatDateDisplay(item.fechaAsignacion) === '—'
+        ? ''
+        : formatDateDisplay(item.fechaAsignacion),
+      item.indice,
+      item.codigoSical,
+      item.descripcion,
+      item.serie,
+      item.marca,
+      item.modelo,
+      item.estadoActual,
+      formatDateDisplay(item.vencimientoCalibracion) === '—'
+        ? ''
+        : formatDateDisplay(item.vencimientoCalibracion),
+      dg === null ? '' : dg,
+      item.certificado,
+      item.ubicacionActual,
+      item.grEnvio,
+    ]
+      .map(escapeCSV)
+      .join(',');
+  });
+
+  const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.setAttribute('download', `${filenamePrefix}_${todayStr}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
