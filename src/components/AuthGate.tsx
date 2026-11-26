@@ -16,7 +16,7 @@ interface AuthGateProps {
   user: User | null;
   authError: string;
   accessRequest: AccessRequestDoc | null;
-  onSignIn: () => Promise<void>;
+  onSignIn: (forceRedirect?: boolean) => Promise<void>;
   onSignOut: () => Promise<void>;
   onRequestAccess: () => Promise<void>;
 }
@@ -165,19 +165,30 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </div>
         )}
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleAction(onSignIn)}
-          className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors"
-        >
-          {busy ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <LogIn className="w-4 h-4" />
-          )}
-          <span>Iniciar sesión con Google</span>
-        </button>
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleAction(() => onSignIn(false))}
+            className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors"
+          >
+            {busy ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <LogIn className="w-4 h-4" />
+            )}
+            <span>Iniciar sesión con Google</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleAction(() => onSignIn(true))}
+            className="w-full text-center text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline disabled:opacity-50 py-1"
+          >
+            ¿Problemas en celular o navegador? Abrir con redirección directa
+          </button>
+        </div>
 
         <p className="text-[11px] text-slate-500 text-center">
           Los cambios se guardan automáticamente en la nube y se sincronizan

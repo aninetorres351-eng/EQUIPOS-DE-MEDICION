@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -103,6 +105,44 @@ const INITIAL_FILTERS: FilterState = {
   disponibilidad: 'all',
 };
 
+function getAuthErrorCode(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    return String((err as { code?: unknown }).code || '');
+  }
+  return '';
+}
+
+function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches) &&
+      window.innerWidth <= 900)
+  );
+}
+
+function formatAuthError(err: unknown): string {
+  const code = getAuthErrorCode(err);
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return 'Este dominio aún no está autorizado en Firebase Authentication. Agrégalo en Firebase Console > Authentication > Settings > Authorized domains.';
+    case 'auth/network-request-failed':
+      return 'Error de conexión al iniciar sesión con Google. Verifica tu internet e inténtalo de nuevo.';
+    case 'auth/web-storage-unsupported':
+      return 'El navegador bloqueó el almacenamiento necesario para iniciar sesión. Abre el enlace directamente en Chrome o Safari.';
+    case 'auth/popup-closed-by-user':
+      return 'Se cerró la ventana de Google antes de completar el inicio de sesión.';
+    case 'auth/popup-blocked':
+      return 'El navegador bloqueó la ventana emergente de Google.';
+    default:
+      return err instanceof Error
+        ? err.message
+        : 'No se pudo iniciar sesión con Google.';
+  }
+}
+
 const NAV_ITEMS: {
   id: ViewTab;
   label: string;
@@ -194,13 +234,31 @@ export default function App() {
     }
   }, []);
 
-  // Auth listener
+  // Auth & redirect result listener
   useEffect(() => {
+    let active = true;
+    let redirectCheckDone = false;
+
+    void getRedirectResult(auth)
+      .then((result) => {
+        if (!active) return;
+        redirectCheckDone = true;
+        if (!result && !auth.currentUser) {
+          setAuthLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        redirectCheckDone = true;
+        setAuthError(formatAuthError(err));
+        setAuthLoading(false);
+      });
+
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setAuthError('');
-      setUser(nextUser);
+      if (!active) return;
 
       if (!nextUser) {
+        setUser(null);
         setIsAuthorized(false);
         setUserRole(null);
         setWorkspace(null);
@@ -209,18 +267,24 @@ export default function App() {
         setPersonnel([]);
         setEquipmentSynced(false);
         setPersonnelSynced(false);
-        setAuthLoading(false);
+        if (redirectCheckDone) {
+          setAuthLoading(false);
+        }
         return;
       }
 
+      setAuthError('');
+      setUser(nextUser);
       setAuthLoading(true);
       try {
         const res = await initializeUserAndCheckAccess(nextUser);
+        if (!active) return;
         setIsAuthorized(res.authorized);
         setUserRole(res.role);
         setWorkspace(res.workspace);
         setAccessRequest(res.accessRequest);
       } catch (err) {
+        if (!active) return;
         setAuthError(
           err instanceof Error
             ? err.message
@@ -228,11 +292,16 @@ export default function App() {
         );
         setIsAuthorized(false);
       } finally {
-        setAuthLoading(false);
+        if (active) {
+          setAuthLoading(false);
+        }
       }
     });
 
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   // Real-time Firestore subscriptions when authorized
@@ -482,16 +551,38 @@ export default function App() {
   }, [items, filters, sortConfig]);
 
   // --- Auth Handlers ---
-  const handleSignIn = async () => {
+  const handleSignIn = async (forceRedirect = false) => {
     setAuthError('');
+    if (forceRedirect || isMobileDevice()) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+      } catch (err) {
+        setAuthError(formatAuthError(err));
+      }
+      return;
+    }
+
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudo iniciar sesión con Google.'
-      );
+      const code = getAuthErrorCode(err);
+      const shouldFallbackToRedirect =
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/popup-blocked' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/operation-not-supported-in-this-environment';
+
+      if (shouldFallbackToRedirect) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setAuthError(formatAuthError(redirectErr));
+          return;
+        }
+      }
+
+      setAuthError(formatAuthError(err));
     }
   };
 
