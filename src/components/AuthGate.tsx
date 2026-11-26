@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  AlertTriangle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Loader2,
   LogIn,
   LogOut,
@@ -16,9 +19,39 @@ interface AuthGateProps {
   user: User | null;
   authError: string;
   accessRequest: AccessRequestDoc | null;
-  onSignIn: (forceRedirect?: boolean) => Promise<void>;
+  onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onRequestAccess: () => Promise<void>;
+}
+
+interface InAppBrowserInfo {
+  isInApp: boolean;
+  appName: string | null;
+}
+
+function detectInAppBrowser(): InAppBrowserInfo {
+  if (typeof navigator === 'undefined') {
+    return { isInApp: false, appName: null };
+  }
+  const ua = navigator.userAgent || '';
+
+  if (/\bWhatsApp\b/i.test(ua)) {
+    return { isInApp: true, appName: 'WhatsApp' };
+  }
+  if (/\bInstagram\b/i.test(ua)) {
+    return { isInApp: true, appName: 'Instagram' };
+  }
+  if (/\b(FBAN|FBAV|FB_IAB|FBIOS)\b/i.test(ua)) {
+    return { isInApp: true, appName: 'Facebook' };
+  }
+  if (/\b(BytedanceWebview|musical_ly|TikTok)\b/i.test(ua)) {
+    return { isInApp: true, appName: 'TikTok' };
+  }
+  if (/; wv\b/i.test(ua)) {
+    return { isInApp: true, appName: 'una aplicación interna' };
+  }
+
+  return { isInApp: false, appName: null };
 }
 
 export const AuthGate: React.FC<AuthGateProps> = ({
@@ -31,6 +64,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   onRequestAccess,
 }) => {
   const [busy, setBusy] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const inAppBrowser = useMemo(() => detectInAppBrowser(), []);
 
   const handleAction = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -38,6 +74,23 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       await fn();
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handlePopupSignInClick = () => {
+    setBusy(true);
+    void onSignIn().finally(() => {
+      setBusy(false);
+    });
+  };
+
+  const handleCopyCurrentUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 2500);
+    } catch {
+      // Clipboard may be restricted in some webviews
     }
   };
 
@@ -143,7 +196,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   // Sign-In Screen
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-lg shadow-sm max-w-md w-full p-7 space-y-6">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm max-w-md w-full p-7 space-y-5">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700">
             <ShieldCheck className="w-4 h-4" />
@@ -159,36 +212,63 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </p>
         </div>
 
+        {inAppBrowser.isInApp && (
+          <div className="bg-amber-50 border border-amber-300 rounded-md p-3.5 space-y-2.5 text-xs text-amber-950">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold">
+                  Abre este enlace en Chrome o Safari
+                </div>
+                <p className="text-amber-900 leading-relaxed">
+                  Abriste la página desde el navegador interno de{' '}
+                  <strong>{inAppBrowser.appName}</strong>, el cual bloquea el
+                  inicio de sesión con Google. Toca el menú de{' '}
+                  <strong>3 puntos (⋮)</strong> o <strong>Compartir</strong> y
+                  elige <strong>&ldquo;Abrir en Chrome&rdquo;</strong> o{' '}
+                  <strong>&ldquo;Abrir en Safari&rdquo;</strong>.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyCurrentUrl()}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-amber-300 text-amber-900 rounded hover:bg-amber-100/60 transition-colors"
+            >
+              {copiedUrl ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Enlace copiado, pégalo en Chrome o Safari</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copiar enlace para abrir en Chrome / Safari</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {authError && (
-          <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-3">
+          <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-3 leading-relaxed">
             {authError}
           </div>
         )}
 
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleAction(() => onSignIn(false))}
-            className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors"
-          >
-            {busy ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <LogIn className="w-4 h-4" />
-            )}
-            <span>Iniciar sesión con Google</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleAction(() => onSignIn(true))}
-            className="w-full text-center text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline disabled:opacity-50 py-1"
-          >
-            ¿Problemas en celular o navegador? Abrir con redirección directa
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handlePopupSignInClick}
+          className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors"
+        >
+          {busy ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <LogIn className="w-4 h-4" />
+          )}
+          <span>Iniciar sesión con Google</span>
+        </button>
 
         <p className="text-[11px] text-slate-500 text-center">
           Los cambios se guardan automáticamente en la nube y se sincronizan

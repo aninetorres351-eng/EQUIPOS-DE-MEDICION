@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -112,17 +110,6 @@ function getAuthErrorCode(err: unknown): string {
   return '';
 }
 
-function isMobileDevice(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  return (
-    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
-    (typeof window !== 'undefined' &&
-      Boolean(window.matchMedia?.('(pointer: coarse)').matches) &&
-      window.innerWidth <= 900)
-  );
-}
-
 function formatAuthError(err: unknown): string {
   const code = getAuthErrorCode(err);
   switch (code) {
@@ -133,9 +120,11 @@ function formatAuthError(err: unknown): string {
     case 'auth/web-storage-unsupported':
       return 'El navegador bloqueó el almacenamiento necesario para iniciar sesión. Abre el enlace directamente en Chrome o Safari.';
     case 'auth/popup-closed-by-user':
-      return 'Se cerró la ventana de Google antes de completar el inicio de sesión.';
+      return 'Se cerró la ventana de Google antes de completar el inicio de sesión. Si estás en celular o usando WhatsApp/Instagram, abre el enlace en Chrome o Safari.';
     case 'auth/popup-blocked':
-      return 'El navegador bloqueó la ventana emergente de Google.';
+      return 'El navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes o abre el enlace en Chrome o Safari.';
+    case 'auth/cancelled-popup-request':
+      return 'Se canceló la solicitud anterior. Intenta presionar el botón una sola vez.';
     default:
       return err instanceof Error
         ? err.message
@@ -234,25 +223,9 @@ export default function App() {
     }
   }, []);
 
-  // Auth & redirect result listener
+  // Auth listener
   useEffect(() => {
     let active = true;
-    let redirectCheckDone = false;
-
-    void getRedirectResult(auth)
-      .then((result) => {
-        if (!active) return;
-        redirectCheckDone = true;
-        if (!result && !auth.currentUser) {
-          setAuthLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        redirectCheckDone = true;
-        setAuthError(formatAuthError(err));
-        setAuthLoading(false);
-      });
 
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       if (!active) return;
@@ -267,9 +240,7 @@ export default function App() {
         setPersonnel([]);
         setEquipmentSynced(false);
         setPersonnelSynced(false);
-        if (redirectCheckDone) {
-          setAuthLoading(false);
-        }
+        setAuthLoading(false);
         return;
       }
 
@@ -551,37 +522,11 @@ export default function App() {
   }, [items, filters, sortConfig]);
 
   // --- Auth Handlers ---
-  const handleSignIn = async (forceRedirect = false) => {
+  const handleSignIn = async () => {
     setAuthError('');
-    if (forceRedirect || isMobileDevice()) {
-      try {
-        await signInWithRedirect(auth, googleProvider);
-      } catch (err) {
-        setAuthError(formatAuthError(err));
-      }
-      return;
-    }
-
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const code = getAuthErrorCode(err);
-      const shouldFallbackToRedirect =
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/popup-blocked' ||
-        code === 'auth/cancelled-popup-request' ||
-        code === 'auth/operation-not-supported-in-this-environment';
-
-      if (shouldFallbackToRedirect) {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirectErr) {
-          setAuthError(formatAuthError(redirectErr));
-          return;
-        }
-      }
-
       setAuthError(formatAuthError(err));
     }
   };
