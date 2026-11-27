@@ -21,11 +21,13 @@ import {
   calculateDG,
   formatDateDisplay,
   getEquipmentAvailability,
+  isWarehouseLocation,
 } from '../utils/equipmentHelpers';
 
 interface EquipmentTableProps {
   items: EquipmentItem[];
   totalCount?: number;
+  locationOptions: string[];
   filters: FilterState;
   onFiltersChange: (next: FilterState) => void;
   sortConfig: SortConfig;
@@ -323,6 +325,7 @@ const PRESETS: { id: ColumnGroupPreset; label: string }[] = [
 export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   items,
   totalCount,
+  locationOptions,
   filters,
   onFiltersChange,
   sortConfig,
@@ -597,9 +600,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         );
       case 'ubicacionActual': {
         const colorCls =
-          item.ubicacionActual === 'OBRA'
+          item.ubicacionActual === 'OBRA' || item.ubicacionActual === 'ASIGNADO'
             ? 'text-amber-700 font-semibold'
-            : item.ubicacionActual === 'ALMACEN'
+            : isWarehouseLocation(item.ubicacionActual)
               ? 'text-emerald-700 font-semibold'
               : 'text-blue-700 font-semibold';
         return <span className={`text-xs ${colorCls}`}>{item.ubicacionActual}</span>;
@@ -749,10 +752,11 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600"
             >
               <option value="">Ubicación: Todas</option>
-              <option value="OBRA">Obra</option>
-              <option value="ALMACEN">Almacén</option>
-              <option value="LABORATORIO">Laboratorio</option>
-              <option value="TALLER">Taller</option>
+              {locationOptions.map((loc) => (
+                <option key={loc} value={loc}>
+                  {loc}
+                </option>
+              ))}
             </select>
 
             <button

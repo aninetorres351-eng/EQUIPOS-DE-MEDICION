@@ -8,8 +8,11 @@ import {
 import {
   findByDni,
   getEquipmentAvailability,
+  getLocationOptions,
   inferEstado2,
+  isWarehouseLocation,
 } from '../utils/equipmentHelpers';
+import { LocationField } from './LocationField';
 
 export interface AssignmentDetails {
   dni: string;
@@ -92,10 +95,16 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
   const [fechaAsignacion, setFechaAsignacion] = useState<string>(
     initialEquipment?.fechaAsignacion || new Date().toISOString().slice(0, 10)
   );
+  const locationOptions = useMemo(
+    () => getLocationOptions(allEquipment),
+    [allEquipment]
+  );
+
   const [ubicacion, setUbicacion] = useState<UbicacionActual>(
-    initialEquipment?.ubicacionActual === 'ALMACEN'
-      ? 'OBRA'
-      : initialEquipment?.ubicacionActual || 'OBRA'
+    !initialEquipment?.ubicacionActual ||
+      isWarehouseLocation(initialEquipment.ubicacionActual)
+      ? 'ASIGNADO'
+      : initialEquipment.ubicacionActual
   );
 
   const selectedEquipment = allEquipment.find((e) => e.id === selectedEqId);
@@ -386,18 +395,15 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Ubicación Destino
               </label>
-              <select
+              <LocationField
+                ariaLabel="Ubicación Destino"
                 value={ubicacion}
-                onChange={(e) =>
-                  setUbicacion(e.target.value as UbicacionActual)
+                options={locationOptions}
+                onChange={(nextLoc) =>
+                  setUbicacion(nextLoc as UbicacionActual)
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
-              >
-                <option value="OBRA">OBRA</option>
-                <option value="TALLER">TALLER</option>
-                <option value="LABORATORIO">LABORATORIO</option>
-                <option value="ALMACEN">ALMACEN (En custodia)</option>
-              </select>
+                required
+              />
             </div>
           </div>
 

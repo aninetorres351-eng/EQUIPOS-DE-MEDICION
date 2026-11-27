@@ -7,7 +7,7 @@ export type FrecuenciaCalibracion =
   | 'MENSUAL'
   | 'NO APLICA';
 
-export type UbicacionActual = 'OBRA' | 'ALMACEN' | 'LABORATORIO' | 'TALLER';
+export type UbicacionActual = string;
 
 export interface EquipmentItem {
   id: string;

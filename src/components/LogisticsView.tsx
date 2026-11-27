@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeftRight, X } from 'lucide-react';
 import { EquipmentItem, UbicacionActual } from '../types/equipment';
-import { formatDateDisplay, inferEstado2 } from '../utils/equipmentHelpers';
+import {
+  formatDateDisplay,
+  getLocationOptions,
+  inferEstado2,
+  isWarehouseLocation,
+} from '../utils/equipmentHelpers';
+import { LocationField } from './LocationField';
 
 interface LogisticsViewProps {
   items: EquipmentItem[];
@@ -14,13 +20,15 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
   onUpdateItem,
   onSelectItem,
 }) => {
-  const [locFilter, setLocFilter] = useState<'ALL' | UbicacionActual>('ALL');
+  const [locFilter, setLocFilter] = useState<string>('ALL');
   const [movingItem, setMovingItem] = useState<EquipmentItem | null>(null);
   const [moveType, setMoveType] = useState<'ENVIO' | 'RECEPCION'>('ENVIO');
   const [grNumber, setGrNumber] = useState('');
   const [moveDate, setMoveDate] = useState('');
   const [targetLocation, setTargetLocation] =
-    useState<UbicacionActual>('OBRA');
+    useState<UbicacionActual>('LIMA');
+
+  const locationOptions = useMemo(() => getLocationOptions(items), [items]);
 
   const filteredItems = useMemo(() => {
     return items.filter((i) =>
@@ -31,10 +39,12 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
   const openMoveModal = (item: EquipmentItem, e: React.MouseEvent) => {
     e.stopPropagation();
     const today = new Date().toISOString().slice(0, 10);
-    const defaultType = item.ubicacionActual === 'OBRA' ? 'RECEPCION' : 'ENVIO';
+    const defaultType = isWarehouseLocation(item.ubicacionActual)
+      ? 'ENVIO'
+      : 'RECEPCION';
     setMovingItem(item);
     setMoveType(defaultType);
-    setTargetLocation(defaultType === 'ENVIO' ? 'OBRA' : 'ALMACEN');
+    setTargetLocation(defaultType === 'ENVIO' ? 'LIMA' : 'ALM MALV');
     setGrNumber(
       defaultType === 'ENVIO' ? item.grEnvio || '' : item.grRecepcion || ''
     );
@@ -76,29 +86,19 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md self-start sm:self-auto">
-          {(
-            [
-              { id: 'ALL', label: 'Todos' },
-              { id: 'OBRA', label: 'En Obra' },
-              { id: 'ALMACEN', label: 'En Almacén' },
-              { id: 'LABORATORIO', label: 'Laboratorio' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setLocFilter(tab.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-                locFilter === tab.id
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
+        <select
+          aria-label="Filtrar por ubicación actual"
+          value={locFilter}
+          onChange={(e) => setLocFilter(e.target.value)}
+          className="px-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600 self-start sm:self-auto"
+        >
+          <option value="ALL">Ubicación: Todas</option>
+          {locationOptions.map((loc) => (
+            <option key={loc} value={loc}>
+              {loc}
+            </option>
           ))}
-        </div>
+        </select>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -139,9 +139,10 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                   <td className="px-3 py-2 whitespace-nowrap">
                     <span
                       className={`text-xs font-semibold ${
-                        item.ubicacionActual === 'OBRA'
+                        item.ubicacionActual === 'OBRA' ||
+                        item.ubicacionActual === 'ASIGNADO'
                           ? 'text-amber-700'
-                          : item.ubicacionActual === 'ALMACEN'
+                          : isWarehouseLocation(item.ubicacionActual)
                             ? 'text-emerald-700'
                             : 'text-blue-700'
                       }`}
@@ -209,7 +210,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                   type="button"
                   onClick={() => {
                     setMoveType('ENVIO');
-                    setTargetLocation('OBRA');
+                    setTargetLocation('LIMA');
                   }}
                   className={`py-1.5 text-xs font-medium rounded transition-colors ${
                     moveType === 'ENVIO'
@@ -223,7 +224,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                   type="button"
                   onClick={() => {
                     setMoveType('RECEPCION');
-                    setTargetLocation('ALMACEN');
+                    setTargetLocation('ALM MALV');
                   }}
                   className={`py-1.5 text-xs font-medium rounded transition-colors ${
                     moveType === 'RECEPCION'
@@ -267,18 +268,15 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   Nueva Ubicación Actual
                 </label>
-                <select
+                <LocationField
+                  ariaLabel="Nueva Ubicación Actual"
                   value={targetLocation}
-                  onChange={(e) =>
-                    setTargetLocation(e.target.value as UbicacionActual)
+                  options={locationOptions}
+                  onChange={(nextLoc) =>
+                    setTargetLocation(nextLoc as UbicacionActual)
                   }
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
-                >
-                  <option value="OBRA">OBRA</option>
-                  <option value="ALMACEN">ALMACEN</option>
-                  <option value="LABORATORIO">LABORATORIO</option>
-                  <option value="TALLER">TALLER</option>
-                </select>
+                  required
+                />
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

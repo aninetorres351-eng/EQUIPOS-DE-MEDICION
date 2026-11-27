@@ -12,6 +12,7 @@ import { EquipmentItem } from '../types/equipment';
 import {
   formatDateDisplay,
   getStockSummaryByEquipment,
+  isWarehouseLocation,
 } from '../utils/equipmentHelpers';
 import { exportWarehouseReportExcel } from '../utils/excelExport';
 
@@ -92,7 +93,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         (i) =>
           i.dni.trim() === '' &&
           i.nombreApellido.trim() === '' &&
-          i.ubicacionActual === 'ALMACEN'
+          isWarehouseLocation(i.ubicacionActual)
       ),
     [items]
   );
@@ -482,14 +483,14 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         className={`text-xs font-semibold shrink-0 ${
                           item.dni || item.nombreApellido
                             ? 'text-red-700'
-                            : item.ubicacionActual === 'ALMACEN'
+                            : isWarehouseLocation(item.ubicacionActual)
                               ? 'text-emerald-700'
                               : 'text-amber-700'
                         }`}
                       >
                         {item.dni || item.nombreApellido
                           ? 'ASIGNADO'
-                          : item.ubicacionActual === 'ALMACEN'
+                          : isWarehouseLocation(item.ubicacionActual)
                             ? 'DISPONIBLE'
                             : item.ubicacionActual}
                       </span>

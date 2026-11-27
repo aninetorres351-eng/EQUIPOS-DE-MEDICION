@@ -21,12 +21,15 @@ import {
   findByDni,
   inferEstado2,
   inferEstadoFromVencimiento,
+  PRIMARY_LOCATIONS,
 } from '../utils/equipmentHelpers';
+import { LocationField } from './LocationField';
 
 interface EquipmentDrawerProps {
   item: EquipmentItem | null;
   isNew: boolean;
   personnel: PersonnelMember[];
+  locationOptions?: string[];
   onClose: () => void;
   onSave: (item: EquipmentItem) => void;
   onDelete: (id: string) => void;
@@ -53,6 +56,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   item,
   isNew,
   personnel,
+  locationOptions,
   onClose,
   onSave,
   onDelete,
@@ -539,21 +543,19 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Ubicación Actual
                   </label>
-                  <select
+                  <LocationField
+                    ariaLabel="Ubicación Actual"
                     value={form.ubicacionActual}
-                    onChange={(e) =>
-                      updateField(
-                        'ubicacionActual',
-                        e.target.value as UbicacionActual
-                      )
+                    options={
+                      locationOptions && locationOptions.length > 0
+                        ? locationOptions
+                        : [...PRIMARY_LOCATIONS]
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
-                  >
-                    <option value="ALMACEN">ALMACEN</option>
-                    <option value="OBRA">OBRA</option>
-                    <option value="LABORATORIO">LABORATORIO</option>
-                    <option value="TALLER">TALLER</option>
-                  </select>
+                    onChange={(nextLoc) =>
+                      updateField('ubicacionActual', nextLoc as UbicacionActual)
+                    }
+                    required
+                  />
                 </div>
               </div>
             </section>

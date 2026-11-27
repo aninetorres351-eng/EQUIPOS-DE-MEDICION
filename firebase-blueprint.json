@@ -189,10 +189,7 @@
         "fechaEnvio": { "type": "string", "maxLength": 20 },
         "grRecepcion": { "type": "string", "maxLength": 120 },
         "fechaRecepcion": { "type": "string", "maxLength": 20 },
-        "ubicacionActual": {
-          "type": "string",
-          "enum": ["OBRA", "ALMACEN", "LABORATORIO", "TALLER"]
-        },
+        "ubicacionActual": { "type": "string", "maxLength": 120 },
         "dni": { "type": "string", "maxLength": 30 },
         "nombreApellido": { "type": "string", "maxLength": 200 },
         "cargo": { "type": "string", "maxLength": 160 },

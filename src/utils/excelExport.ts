@@ -9,7 +9,9 @@ import {
   dniMatches,
   formatDateDisplay,
   getEquipmentAvailability,
+  getLocationOptions,
   getStockSummaryByEquipment,
+  isWarehouseLocation,
 } from './equipmentHelpers';
 
 const COLORS = {
@@ -759,19 +761,20 @@ export async function exportMasterEquipmentExcel(
   ]);
   styleTableHeader(ubicHeader);
 
-  (['ALMACEN', 'OBRA', 'LABORATORIO', 'TALLER'] as const).forEach(
-    (ubic, idx) => {
-      const count = items.filter((i) => i.ubicacionActual === ubic).length;
-      const r = wsSummary.addRow([
-        ubic,
-        count,
-        pct(count),
-        ubic === 'ALMACEN'
-          ? 'Custodia interna en almacén'
-          : ubic === 'OBRA'
-            ? 'Desplegado en proyecto / frente'
-            : `En servicio de ${ubic.toLowerCase()}`,
-      ]);
+  getLocationOptions(items).forEach((ubic, idx) => {
+    const count = items.filter(
+      (i) => i.ubicacionActual.trim().toUpperCase() === ubic
+    ).length;
+    const r = wsSummary.addRow([
+      ubic,
+      count,
+      pct(count),
+      isWarehouseLocation(ubic)
+        ? 'Custodia interna en almacén'
+        : ubic === 'ASIGNADO'
+          ? 'Asignado a personal en campo / frente'
+          : `Ubicado en ${ubic}`,
+    ]);
       r.height = 21;
       r.eachCell((cell, colNumber) => {
         cell.font = {
@@ -794,8 +797,7 @@ export async function exportMasterEquipmentExcel(
             colNumber === 2 ? 'right' : colNumber === 3 ? 'center' : 'left',
         };
       });
-    }
-  );
+    });
 
   wsSummary.getColumn(1).width = 42;
   wsSummary.getColumn(2).width = 16;

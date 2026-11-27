@@ -24,11 +24,14 @@ import {
   inferEstado2,
   inferEstadoFromVencimiento,
   parseCSVToEquipment,
+  PRIMARY_LOCATIONS,
 } from '../utils/equipmentHelpers';
+import { LocationField } from './LocationField';
 
 interface ImportModalProps {
   nextIndex: number;
   personnel: PersonnelMember[];
+  locationOptions?: string[];
   onClose: () => void;
   onImport: (items: EquipmentItem[], mode: 'append' | 'replace') => void;
 }
@@ -38,9 +41,14 @@ type BulkTab = 'manual' | 'paste' | 'file';
 export const ImportModal: React.FC<ImportModalProps> = ({
   nextIndex,
   personnel,
+  locationOptions,
   onClose,
   onImport,
 }) => {
+  const effectiveLocations =
+    locationOptions && locationOptions.length > 0
+      ? locationOptions
+      : [...PRIMARY_LOCATIONS];
   const [activeTab, setActiveTab] = useState<BulkTab>('manual');
   const [mode, setMode] = useState<'append' | 'replace'>('append');
 
@@ -633,22 +641,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
-                          <select
+                          <LocationField
+                            compact
+                            ariaLabel="Ubicación"
                             value={row.ubicacionActual}
-                            onChange={(e) =>
+                            options={effectiveLocations}
+                            onChange={(nextLoc) =>
                               updateManualRow(
                                 row.id,
                                 'ubicacionActual',
-                                e.target.value as UbicacionActual
+                                nextLoc as UbicacionActual
                               )
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded bg-white"
-                          >
-                            <option value="ALMACEN">ALMACEN</option>
-                            <option value="OBRA">OBRA</option>
-                            <option value="LABORATORIO">LABORATORIO</option>
-                            <option value="TALLER">TALLER</option>
-                          </select>
+                          />
                         </td>
                         <td className="px-1.5 py-1.5">
                           <select

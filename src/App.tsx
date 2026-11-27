@@ -7,6 +7,7 @@ import {
   User,
 } from 'firebase/auth';
 import {
+  AlertTriangle,
   CalendarClock,
   FileSpreadsheet,
   History,
@@ -60,6 +61,7 @@ import {
   createEmptyEquipment,
   dniMatches,
   getEquipmentAvailability,
+  getLocationOptions,
   inferEstado2,
 } from './utils/equipmentHelpers';
 import { exportMasterEquipmentExcel } from './utils/excelExport';
@@ -160,6 +162,30 @@ function formatAuthError(err: unknown): string {
   }
 }
 
+function formatCloudWriteError(actionLabel: string, err: unknown): string {
+  let detail = err instanceof Error ? err.message : String(err || '');
+  try {
+    const parsed = JSON.parse(detail) as { error?: string; path?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      detail = parsed.error;
+    }
+  } catch {
+    // Use plain message if not JSON
+  }
+
+  const lower = detail.toLowerCase();
+  if (lower.includes('permission') || lower.includes('insufficient permissions')) {
+    return `No se pudo ${actionLabel} en Firestore: permiso denegado. Verifica que tu cuenta esté autorizada como Editor o Administrador (${detail}).`;
+  }
+  if (lower.includes('quota')) {
+    return `No se pudo ${actionLabel}: se alcanzó el límite diario de Firestore. Intenta nuevamente mañana.`;
+  }
+  if (lower.includes('offline') || lower.includes('network')) {
+    return `No se pudo ${actionLabel}: sin conexión con la base de datos en la nube.`;
+  }
+  return `No se pudo ${actionLabel} en Firestore: ${detail || 'error desconocido'}.`;
+}
+
 const NAV_ITEMS: {
   id: ViewTab;
   label: string;
@@ -244,6 +270,7 @@ export default function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
+  const [cloudError, setCloudError] = useState<string>('');
   const [assignModalState, setAssignModalState] = useState<{
     open: boolean;
     equipment?: EquipmentItem | null;
@@ -476,6 +503,8 @@ export default function App() {
     return Math.max(...items.map((i) => i.indice)) + 1;
   }, [items]);
 
+  const locationOptions = useMemo(() => getLocationOptions(items), [items]);
+
   const filteredAndSortedItems = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
 
@@ -616,6 +645,20 @@ export default function App() {
     );
   }
 
+  const runCloudWrite = async (
+    actionLabel: string,
+    task: Promise<void>
+  ): Promise<boolean> => {
+    setCloudError('');
+    try {
+      await task;
+      return true;
+    } catch (err) {
+      setCloudError(formatCloudWriteError(actionLabel, err));
+      return false;
+    }
+  };
+
   const recordAudit = (params: {
     action: AuditAction;
     equipmentId: string;
@@ -634,6 +677,10 @@ export default function App() {
       equipmentDescription: params.equipmentDescription,
       details: params.details,
       allowedEmails,
+    }).catch((err) => {
+      setCloudError(
+        formatCloudWriteError('registrar el historial de movimientos', err)
+      );
     });
   };
 
@@ -656,16 +703,21 @@ export default function App() {
     setDrawerItem(item);
   };
 
-  const handleSaveItem = (saved: EquipmentItem) => {
+  const handleSaveItem = async (saved: EquipmentItem) => {
     if (!canEdit || !user) {
       setDrawerItem(null);
       return;
     }
-    const prev = isNewItem ? undefined : items.find((i) => i.id === saved.id);
+    const creatingNew = isNewItem;
+    const prev = creatingNew ? undefined : items.find((i) => i.id === saved.id);
     setDrawerItem(null);
-    void saveEquipmentToFirestore(saved, isNewItem, allowedEmails, user.uid);
+    const ok = await runCloudWrite(
+      'guardar los cambios del equipo',
+      saveEquipmentToFirestore(saved, creatingNew, allowedEmails, user.uid)
+    );
+    if (!ok) return;
 
-    if (isNewItem) {
+    if (creatingNew) {
       recordAudit({
         action: 'CREACION',
         equipmentId: saved.id,
@@ -689,10 +741,14 @@ export default function App() {
     }
   };
 
-  const handleUpdateInline = (updated: EquipmentItem) => {
+  const handleUpdateInline = async (updated: EquipmentItem) => {
     if (!canEdit || !user) return;
     const prev = items.find((i) => i.id === updated.id);
-    void saveEquipmentToFirestore(updated, false, allowedEmails, user.uid);
+    const ok = await runCloudWrite(
+      'actualizar el equipo',
+      saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
+    );
+    if (!ok) return;
     if (prev) {
       const change = classifyEquipmentChange(prev, updated);
       if (change) {
@@ -707,14 +763,18 @@ export default function App() {
     }
   };
 
-  const handleDeleteItem = (id: string) => {
+  const handleDeleteItem = async (id: string) => {
     if (!canEdit) {
       setDrawerItem(null);
       return;
     }
     const target = items.find((i) => i.id === id);
     setDrawerItem(null);
-    void deleteEquipmentFromFirestore(id);
+    const ok = await runCloudWrite(
+      'eliminar el equipo',
+      deleteEquipmentFromFirestore(id)
+    );
+    if (!ok) return;
     if (target) {
       recordAudit({
         action: 'ELIMINACION',
@@ -728,7 +788,7 @@ export default function App() {
     }
   };
 
-  const handleDuplicateItem = (source: EquipmentItem) => {
+  const handleDuplicateItem = async (source: EquipmentItem) => {
     if (!canEdit || !user) return;
     const copy: EquipmentItem = {
       ...source,
@@ -741,7 +801,11 @@ export default function App() {
     };
     setIsNewItem(false);
     setDrawerItem(copy);
-    void saveEquipmentToFirestore(copy, true, allowedEmails, user.uid);
+    const ok = await runCloudWrite(
+      'duplicar el equipo',
+      saveEquipmentToFirestore(copy, true, allowedEmails, user.uid)
+    );
+    if (!ok) return;
     recordAudit({
       action: 'CREACION',
       equipmentId: copy.id,
@@ -753,18 +817,22 @@ export default function App() {
     });
   };
 
-  const handleImportItems = (
+  const handleImportItems = async (
     imported: EquipmentItem[],
     mode: 'append' | 'replace'
   ) => {
     if (!canEdit || !user) return;
-    void batchImportEquipmentToFirestore(
-      imported,
-      mode,
-      items.map((i) => i.id),
-      allowedEmails,
-      user.uid
+    const ok = await runCloudWrite(
+      'importar los equipos',
+      batchImportEquipmentToFirestore(
+        imported,
+        mode,
+        items.map((i) => i.id),
+        allowedEmails,
+        user.uid
+      )
     );
+    if (!ok) return;
     recordAudit({
       action: 'IMPORTACION',
       equipmentId: 'bulk-import',
@@ -776,7 +844,9 @@ export default function App() {
     });
   };
 
-  const handleClearData = (target: 'equipment' | 'personnel' | 'all') => {
+  const handleClearData = async (
+    target: 'equipment' | 'personnel' | 'all'
+  ) => {
     if (!canEdit) return;
     const equipmentCount = items.length;
     setShowClearModal(false);
@@ -796,11 +866,15 @@ export default function App() {
         // Ignore
       }
     }
-    void clearWorkspaceDataInFirestore(
-      target,
-      items.map((i) => i.id),
-      personnel.map((p) => p.id)
+    const ok = await runCloudWrite(
+      'vaciar los datos',
+      clearWorkspaceDataInFirestore(
+        target,
+        items.map((i) => i.id),
+        personnel.map((p) => p.id)
+      )
     );
+    if (!ok) return;
     if ((target === 'equipment' || target === 'all') && equipmentCount > 0) {
       recordAudit({
         action: 'ELIMINACION',
@@ -812,16 +886,20 @@ export default function App() {
     }
   };
 
-  const handleLoadSampleData = () => {
+  const handleLoadSampleData = async () => {
     if (!canEdit || !user) return;
     setFilters(INITIAL_FILTERS);
-    void batchImportEquipmentToFirestore(
-      INITIAL_EQUIPMENT,
-      'replace',
-      items.map((i) => i.id),
-      allowedEmails,
-      user.uid
+    const ok = await runCloudWrite(
+      'cargar los datos de ejemplo',
+      batchImportEquipmentToFirestore(
+        INITIAL_EQUIPMENT,
+        'replace',
+        items.map((i) => i.id),
+        allowedEmails,
+        user.uid
+      )
     );
+    if (!ok) return;
     recordAudit({
       action: 'IMPORTACION',
       equipmentId: 'sample-data',
@@ -833,12 +911,18 @@ export default function App() {
 
   const handleSavePerson = (person: PersonnelMember, isNew: boolean) => {
     if (!canEdit || !user) return;
-    void savePersonnelToFirestore(person, isNew, allowedEmails, user.uid);
+    void runCloudWrite(
+      'guardar el trabajador',
+      savePersonnelToFirestore(person, isNew, allowedEmails, user.uid)
+    );
   };
 
   const handleDeletePerson = (id: string) => {
     if (!canEdit) return;
-    void deletePersonnelFromFirestore(id);
+    void runCloudWrite(
+      'eliminar el trabajador',
+      deletePersonnelFromFirestore(id)
+    );
   };
 
   const handleBulkImportPersonnel = (
@@ -846,12 +930,15 @@ export default function App() {
     mode: 'append' | 'replace'
   ) => {
     if (!canEdit || !user) return;
-    void batchImportPersonnelToFirestore(
-      members,
-      mode,
-      personnel.map((p) => p.id),
-      allowedEmails,
-      user.uid
+    void runCloudWrite(
+      'importar la base de personal',
+      batchImportPersonnelToFirestore(
+        members,
+        mode,
+        personnel.map((p) => p.id),
+        allowedEmails,
+        user.uid
+      )
     );
   };
 
@@ -864,10 +951,13 @@ export default function App() {
     ) {
       return;
     }
-    void savePersonnelToFirestore(person, true, allowedEmails, user.uid);
+    void runCloudWrite(
+      'registrar el trabajador',
+      savePersonnelToFirestore(person, true, allowedEmails, user.uid)
+    );
   };
 
-  const handleConfirmAssign = (
+  const handleConfirmAssign = async (
     equipmentId: string,
     assignee: AssignmentDetails,
     fechaAsignacion: string,
@@ -898,7 +988,11 @@ export default function App() {
       ubicacionActual: ubicacion,
       estadoActual2: inferEstado2(target.estadoActual, ubicacion),
     };
-    void saveEquipmentToFirestore(updated, false, allowedEmails, user.uid);
+    const ok = await runCloudWrite(
+      'asignar el equipo',
+      saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
+    );
+    if (!ok) return;
     recordAudit({
       action: 'ASIGNACION',
       equipmentId: updated.id,
@@ -912,7 +1006,7 @@ export default function App() {
     });
   };
 
-  const handleReturnToWarehouse = (item: EquipmentItem) => {
+  const handleReturnToWarehouse = async (item: EquipmentItem) => {
     if (!canEdit || !user) return;
     const updated: EquipmentItem = {
       ...item,
@@ -921,10 +1015,14 @@ export default function App() {
       cargo: '',
       area: '',
       fechaAsignacion: '',
-      ubicacionActual: 'ALMACEN',
-      estadoActual2: inferEstado2(item.estadoActual, 'ALMACEN'),
+      ubicacionActual: 'ALM MALV',
+      estadoActual2: inferEstado2(item.estadoActual, 'ALM MALV'),
     };
-    void saveEquipmentToFirestore(updated, false, allowedEmails, user.uid);
+    const ok = await runCloudWrite(
+      'devolver el equipo al almacén',
+      saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
+    );
+    if (!ok) return;
     recordAudit({
       action: 'DEVOLUCION',
       equipmentId: item.id,
@@ -1181,6 +1279,33 @@ export default function App() {
 
         {/* Main Workspace */}
         <main className="flex-1 min-w-0 w-full p-4 lg:p-6 space-y-5">
+          {cloudError && (
+            <div
+              role="alert"
+              className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 flex items-start justify-between gap-3 text-xs text-red-900"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-red-950">
+                    Error al guardar en la nube
+                  </p>
+                  <p className="mt-0.5 leading-relaxed text-red-800">
+                    {cloudError}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar alerta"
+                onClick={() => setCloudError('')}
+                className="p-1 text-red-500 hover:text-red-800 rounded shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* Flat 4-Column Summary Strip */}
           <div className="bg-white border border-slate-200 rounded-lg grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-200">
             <button
@@ -1275,6 +1400,7 @@ export default function App() {
             <EquipmentTable
               items={filteredAndSortedItems}
               totalCount={items.length}
+              locationOptions={locationOptions}
               filters={filters}
               onFiltersChange={setFilters}
               sortConfig={sortConfig}
@@ -1344,6 +1470,7 @@ export default function App() {
         item={drawerItem}
         isNew={isNewItem}
         personnel={personnel}
+        locationOptions={locationOptions}
         onClose={() => setDrawerItem(null)}
         onSave={handleSaveItem}
         onDelete={handleDeleteItem}
@@ -1356,6 +1483,7 @@ export default function App() {
         <ImportModal
           nextIndex={nextIndex}
           personnel={personnel}
+          locationOptions={locationOptions}
           onClose={() => setShowImportModal(false)}
           onImport={handleImportItems}
         />

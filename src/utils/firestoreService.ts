@@ -42,6 +42,7 @@ export const BLUEPRINT_MAX = {
   certificado: 160,
   grEnvio: 120,
   grRecepcion: 120,
+  ubicacionActual: 120,
   dni: 30,
   nombreApellido: 200,
   cargo: 160,
@@ -127,11 +128,11 @@ function validEstado(val: unknown): EstadoActual {
 }
 
 function validUbicacion(val: unknown): UbicacionActual {
-  const s = String(val || '').toUpperCase();
-  if (s === 'OBRA' || s === 'ALMACEN' || s === 'LABORATORIO' || s === 'TALLER') {
-    return s;
-  }
-  return 'ALMACEN';
+  const s = String(val || '')
+    .trim()
+    .toUpperCase()
+    .slice(0, BLUEPRINT_MAX.ubicacionActual);
+  return s || 'ALM MALV';
 }
 
 function ensureAllowedEmailsList(allowedEmails: string[]): string[] {

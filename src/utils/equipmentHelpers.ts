@@ -81,19 +81,47 @@ export function inferEstadoFromVencimiento(vencimiento: string): EstadoActual {
   return 'VIGENTE';
 }
 
+export const PRIMARY_LOCATIONS = [
+  'ALM MALV',
+  'ASIGNADO',
+  'LIMA',
+  'MIPAYA',
+  'PUCALLPA',
+] as const;
+
+export function isWarehouseLocation(ubicacion: string): boolean {
+  const norm = String(ubicacion || '').trim().toUpperCase();
+  return norm === 'ALM MALV' || norm === 'ALMACEN';
+}
+
+export function getLocationOptions(items: EquipmentItem[]): string[] {
+  const primarySet = new Set<string>(PRIMARY_LOCATIONS);
+  const extras = Array.from(
+    new Set(
+      items
+        .map((i) => String(i.ubicacionActual || '').trim().toUpperCase())
+        .filter((u) => u !== '' && !primarySet.has(u))
+    )
+  ).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+
+  return [...PRIMARY_LOCATIONS, ...extras];
+}
+
 export function inferEstado2(
   estado: EstadoActual,
   ubicacion: UbicacionActual
 ): string {
+  const normLoc = String(ubicacion || '').trim().toUpperCase() || 'ALM MALV';
+  const inWarehouse = isWarehouseLocation(normLoc);
   if (estado === 'VENCIDO') {
-    return ubicacion === 'OBRA' ? 'VENCIDO EN OBRA' : 'VENCIDO EN ALMACEN';
+    return inWarehouse ? 'VENCIDO EN ALMACEN' : `VENCIDO EN ${normLoc}`;
   }
   if (estado === 'POR CALIBRAR') {
-    return ubicacion === 'OBRA'
-      ? 'PENDIENTE DE ENVIO A OBRA'
-      : 'PENDIENTE DE CALIBRACION';
+    return inWarehouse
+      ? 'PENDIENTE DE CALIBRACION'
+      : `PENDIENTE EN ${normLoc}`;
   }
-  return ubicacion === 'OBRA' ? 'OPERATIVO EN OBRA' : 'OPERATIVO EN ALMACEN';
+  return inWarehouse ? 'OPERATIVO EN ALMACEN' : `OPERATIVO EN ${normLoc}`;
 }
 
 export function createEmptyEquipment(nextIndex: number): EquipmentItem {
@@ -118,7 +146,7 @@ export function createEmptyEquipment(nextIndex: number): EquipmentItem {
     fechaEnvio: '',
     grRecepcion: '',
     fechaRecepcion: '',
-    ubicacionActual: 'ALMACEN',
+    ubicacionActual: 'ALM MALV',
     dni: '',
     nombreApellido: '',
     cargo: '',
@@ -378,14 +406,10 @@ export function parseCSVToEquipment(
           ? freqRaw
           : 'ANUAL';
 
-      const ubicRaw = getCol(cols, 'UBICACION').toUpperCase();
-      const validUbic: UbicacionActual =
-        ubicRaw === 'OBRA' ||
-        ubicRaw === 'ALMACEN' ||
-        ubicRaw === 'LABORATORIO' ||
-        ubicRaw === 'TALLER'
-          ? ubicRaw
-          : 'ALMACEN';
+      const ubicRaw = getCol(cols, 'UBICACION').trim().toUpperCase();
+      const validUbic: UbicacionActual = ubicRaw
+        ? ubicRaw.slice(0, 120)
+        : 'ALM MALV';
 
       const fechaCalibracion = normalizeDateInput(
         getCol(cols, 'FECHA DE CALIBRACION')
@@ -752,7 +776,7 @@ export function getEquipmentAvailability(
   if (isAssigned) {
     return { code: 'ASIGNADO', label: 'Sin stock (Asignado)' };
   }
-  if (item.ubicacionActual === 'ALMACEN') {
+  if (isWarehouseLocation(item.ubicacionActual)) {
     return { code: 'DISPONIBLE', label: 'Disponible' };
   }
   return {

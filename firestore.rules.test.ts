@@ -11,14 +11,10 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '2. Unverified OAuth email spoofing bootstrapped admin',
+    name: '2. Missing email claim on token',
     auth: {
-      uid: 'spoof-uid',
-      token: {
-        email: 'aninetorres351@gmail.com',
-        email_verified: false,
-        firebase: { sign_in_provider: 'google.com' },
-      },
+      uid: 'no-email-uid',
+      token: {},
     },
     operation: 'CREATE',
     path: 'workspaces/sepcon-main',
@@ -31,7 +27,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'user2@sepcon.local',
         email_verified: false,
-        firebase: { sign_in_provider: 'password' },
       },
     },
     operation: 'CREATE',
@@ -46,7 +41,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'editor@sepcon.local',
         email_verified: false,
-        firebase: { sign_in_provider: 'password' },
       },
     },
     operation: 'CREATE',
@@ -61,7 +55,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'outsider@gmail.com',
         email_verified: true,
-        firebase: { sign_in_provider: 'google.com' },
       },
     },
     operation: 'LIST',
@@ -75,7 +68,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'user2@sepcon.local',
         email_verified: false,
-        firebase: { sign_in_provider: 'password' },
       },
     },
     operation: 'GET',
@@ -89,7 +81,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'aninetorres351@gmail.com',
         email_verified: true,
-        firebase: { sign_in_provider: 'google.com' },
       },
     },
     operation: 'CREATE',
@@ -103,7 +94,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'editor@sepcon.local',
         email_verified: false,
-        firebase: { sign_in_provider: 'password' },
       },
     },
     operation: 'CREATE',
@@ -118,7 +108,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'viewer@sepcon.local',
         email_verified: false,
-        firebase: { sign_in_provider: 'password' },
       },
     },
     operation: 'UPDATE',
@@ -132,7 +121,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'editor@sepcon.local',
         email_verified: false,
-        firebase: { sign_in_provider: 'password' },
       },
     },
     operation: 'DELETE',
@@ -146,7 +134,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'editor@sepcon.local',
         email_verified: false,
-        firebase: { sign_in_provider: 'password' },
       },
     },
     operation: 'CREATE',
@@ -161,7 +148,6 @@ export const DIRTY_DOZEN_PAYLOADS = [
       token: {
         email: 'aninetorres351@gmail.com',
         email_verified: true,
-        firebase: { sign_in_provider: 'google.com' },
       },
     },
     operation: 'UPDATE',

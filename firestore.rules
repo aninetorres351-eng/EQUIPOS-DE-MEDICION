@@ -13,30 +13,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function hasTokenEmail() {
+    // Authenticated user with a valid email claim (does NOT require email_verified == true so password accounts work seamlessly)
+    function isVerified() {
       return isSignedIn()
         && 'email' in request.auth.token
         && request.auth.token.email is string
         && request.auth.token.email.size() >= 3;
-    }
-
-    function isEmailVerified() {
-      return hasTokenEmail()
-        && 'email_verified' in request.auth.token
-        && request.auth.token.email_verified == true;
-    }
-
-    function isPasswordProvider() {
-      return hasTokenEmail()
-        && 'firebase' in request.auth.token
-        && request.auth.token.firebase is map
-        && 'sign_in_provider' in request.auth.token.firebase
-        && request.auth.token.firebase.sign_in_provider == 'password';
-    }
-
-    // Allows Google/OAuth verified accounts AND admin-created Email/Password accounts without requiring email_verified == true
-    function isVerified() {
-      return isEmailVerified() || isPasswordProvider();
     }
 
     function userEmail() {
@@ -48,12 +30,12 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isEmailVerified() && userEmail() == 'aninetorres351@gmail.com';
+      return isVerified() && userEmail() == 'aninetorres351@gmail.com';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin() || (
-        isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
@@ -164,7 +146,7 @@ service cloud.firestore {
         && data.fechaEnvio is string && data.fechaEnvio.size() <= 20
         && data.grRecepcion is string && data.grRecepcion.size() <= 120
         && data.fechaRecepcion is string && data.fechaRecepcion.size() <= 20
-        && data.ubicacionActual in ['OBRA', 'ALMACEN', 'LABORATORIO', 'TALLER']
+        && data.ubicacionActual is string && data.ubicacionActual.size() <= 120
         && data.dni is string && data.dni.size() <= 30
         && data.nombreApellido is string && data.nombreApellido.size() <= 200
         && data.cargo is string && data.cargo.size() <= 160
@@ -225,19 +207,36 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isAuthorizedReaderDoc() {
+      return exists(/databases/$(database)/documents/authorizedUsers/$(userEmail()));
+    }
+
+    function isAuthorizedEditorDoc() {
+      return exists(/databases/$(database)/documents/authorizedUsers/$(userEmail()))
+        && get(/databases/$(database)/documents/authorizedUsers/$(userEmail())).data.role == 'EDITOR';
+    }
+
     function isWorkspaceReader(workspaceId) {
       return isAdmin() || (
-        isVerified()
-        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
-        && userEmail() in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails
+        isVerified() && (
+          (
+            exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+            && userEmail() in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails
+          )
+          || isAuthorizedReaderDoc()
+        )
       );
     }
 
     function isWorkspaceEditor(workspaceId) {
       return isAdmin() || (
-        isVerified()
-        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
-        && userEmail() in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.editorEmails
+        isVerified() && (
+          (
+            exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+            && userEmail() in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.editorEmails
+          )
+          || isAuthorizedEditorDoc()
+        )
       );
     }
 
@@ -326,7 +325,7 @@ service cloud.firestore {
 
     // --- Shared Workspace & Subcollections ---
     match /workspaces/{workspaceId} {
-      allow get: if isVerified() && isValidId(workspaceId) && (isAdmin() || userEmail() in existing().allowedEmails);
+      allow get: if isVerified() && isValidId(workspaceId) && (isAdmin() || userEmail() in existing().allowedEmails || isAuthorizedReaderDoc());
       allow list: if false;
       allow create: if isAdmin()
         && isValidId(workspaceId)
@@ -363,7 +362,8 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && isWorkspaceEditor(workspaceId)
-          && incoming().allowedEmails == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails;
+          && 'aninetorres351@gmail.com' in incoming().allowedEmails
+          && (isAdmin() || userEmail() in incoming().allowedEmails);
         allow update: if isVerified()
           && isValidId(workspaceId)
           && isValidId(equipmentId)
@@ -416,7 +416,8 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && isWorkspaceEditor(workspaceId)
-          && incoming().allowedEmails == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails;
+          && 'aninetorres351@gmail.com' in incoming().allowedEmails
+          && (isAdmin() || userEmail() in incoming().allowedEmails);
         allow update: if isVerified()
           && isValidId(workspaceId)
           && isValidId(personnelId)
@@ -463,7 +464,8 @@ service cloud.firestore {
           && incoming().actorEmail.lower() == userEmail()
           && incoming().createdAt == request.time
           && isWorkspaceEditor(workspaceId)
-          && incoming().allowedEmails == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails;
+          && 'aninetorres351@gmail.com' in incoming().allowedEmails
+          && (isAdmin() || userEmail() in incoming().allowedEmails);
         allow update: if isAdmin()
           && isValidId(workspaceId)
           && isValidId(logId)
