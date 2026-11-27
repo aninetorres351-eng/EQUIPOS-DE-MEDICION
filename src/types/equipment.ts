@@ -49,6 +49,25 @@ export interface EquipmentItem {
   estante: string;
   letra: string;
   columna: string;
+
+  // F. Certificados de Calibración en PDF (Firestore Base64 + Historial)
+  certificadoPdfUrl?: string;
+  certificadoPdfNombre?: string;
+  certificadoPdfFecha?: string;
+  certificadosHistorial?: EquipmentCertificate[];
+}
+
+export interface EquipmentCertificate {
+  id: string;
+  fileName: string;
+  url: string;
+  storagePath: string;
+  calibrationDate: string; // YYYY-MM-DD or ''
+  uploadedAt: string; // ISO timestamp
+  uploadedBy?: string;
+  sizeBytes?: number;
+  // Transient in-memory Base64 used only before a newly created equipment is saved
+  base64Data?: string;
 }
 
 export interface PersonnelMember {

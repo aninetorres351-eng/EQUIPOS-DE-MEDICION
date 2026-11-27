@@ -37,6 +37,7 @@ import { EquipmentTable } from './components/EquipmentTable';
 import { ImportModal } from './components/ImportModal';
 import { LogisticsView } from './components/LogisticsView';
 import { PersonnelView } from './components/PersonnelView';
+import { PdfPreviewModal } from './components/PdfPreviewModal';
 import { ReportExportModal } from './components/ReportExportModal';
 import { TeamAccessModal } from './components/TeamAccessModal';
 import { WarehouseView } from './components/WarehouseView';
@@ -65,6 +66,7 @@ import {
   inferEstado2,
 } from './utils/equipmentHelpers';
 import { exportMasterEquipmentExcel } from './utils/excelExport';
+import { saveCertificateBase64ToFirestore } from './utils/certificateStorage';
 import {
   AccessRequestDoc,
   addOrUpdateAuthorizedMember,
@@ -164,18 +166,33 @@ function formatAuthError(err: unknown): string {
 
 function formatCloudWriteError(actionLabel: string, err: unknown): string {
   let detail = err instanceof Error ? err.message : String(err || '');
+  let targetPath = '';
+  let opType = '';
   try {
-    const parsed = JSON.parse(detail) as { error?: string; path?: string };
+    const parsed = JSON.parse(detail) as {
+      error?: string;
+      path?: string;
+      operationType?: string;
+    };
     if (parsed && typeof parsed.error === 'string') {
       detail = parsed.error;
+    }
+    if (parsed && typeof parsed.path === 'string') {
+      targetPath = parsed.path;
+    }
+    if (parsed && typeof parsed.operationType === 'string') {
+      opType = parsed.operationType;
     }
   } catch {
     // Use plain message if not JSON
   }
 
+  const locationSuffix = targetPath
+    ? ` [${opType ? `${opType} ` : ''}${targetPath}]`
+    : '';
   const lower = detail.toLowerCase();
   if (lower.includes('permission') || lower.includes('insufficient permissions')) {
-    return `No se pudo ${actionLabel} en Firestore: permiso denegado. Verifica que tu cuenta esté autorizada como Editor o Administrador (${detail}).`;
+    return `No se pudo ${actionLabel} en Firestore: permiso denegado. Verifica que tu cuenta esté autorizada como Editor o Administrador (${detail}${locationSuffix}).`;
   }
   if (lower.includes('quota')) {
     return `No se pudo ${actionLabel}: se alcanzó el límite diario de Firestore. Intenta nuevamente mañana.`;
@@ -183,7 +200,7 @@ function formatCloudWriteError(actionLabel: string, err: unknown): string {
   if (lower.includes('offline') || lower.includes('network')) {
     return `No se pudo ${actionLabel}: sin conexión con la base de datos en la nube.`;
   }
-  return `No se pudo ${actionLabel} en Firestore: ${detail || 'error desconocido'}.`;
+  return `No se pudo ${actionLabel} en Firestore: ${detail || 'error desconocido'}${locationSuffix}.`;
 }
 
 const NAV_ITEMS: {
@@ -276,6 +293,10 @@ export default function App() {
     equipment?: EquipmentItem | null;
     person?: PersonnelMember | null;
   }>({ open: false });
+  const [pdfPreviewState, setPdfPreviewState] = useState<{
+    equipment: EquipmentItem;
+    certificateId?: string;
+  } | null>(null);
 
   // Clean up very old keys
   useEffect(() => {
@@ -717,6 +738,29 @@ export default function App() {
     );
     if (!ok) return;
 
+    if (saved.certificadosHistorial?.length) {
+      const pendingCerts = saved.certificadosHistorial.filter(
+        (c) => c.base64Data
+      );
+      for (const cert of pendingCerts) {
+        const certOk = await runCloudWrite(
+          'guardar el certificado PDF en Firestore',
+          saveCertificateBase64ToFirestore({
+            equipmentId: saved.id,
+            certId: cert.id,
+            fileName: cert.fileName,
+            base64Data: cert.base64Data || '',
+            sizeBytes: cert.sizeBytes || 0,
+            calibrationDate: cert.calibrationDate,
+            uploadedBy: cert.uploadedBy,
+            allowedEmails,
+            uid: user.uid,
+          }).then(() => {})
+        );
+        if (!certOk) break;
+      }
+    }
+
     if (creatingNew) {
       recordAudit({
         action: 'CREACION',
@@ -763,16 +807,44 @@ export default function App() {
     }
   };
 
+  const handleAutoPersistCertificates = async (updated: EquipmentItem) => {
+    if (!canEdit || !user) return;
+    const prev = items.find((i) => i.id === updated.id);
+    const ok = await runCloudWrite(
+      'guardar el certificado PDF del equipo',
+      saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
+    );
+    if (!ok) {
+      throw new Error(
+        'No se pudo guardar la referencia del certificado en Firestore.'
+      );
+    }
+    setDrawerItem(updated);
+    if (prev) {
+      const change = classifyEquipmentChange(prev, updated);
+      if (change) {
+        recordAudit({
+          action: change.action,
+          equipmentId: updated.id,
+          codigoSical: updated.codigoSical,
+          equipmentDescription: updated.descripcion,
+          details: change.details,
+        });
+      }
+    }
+  };
+
   const handleDeleteItem = async (id: string) => {
     if (!canEdit) {
       setDrawerItem(null);
       return;
     }
     const target = items.find((i) => i.id === id);
+    const certIds = (target?.certificadosHistorial || []).map((c) => c.id);
     setDrawerItem(null);
     const ok = await runCloudWrite(
       'eliminar el equipo',
-      deleteEquipmentFromFirestore(id)
+      deleteEquipmentFromFirestore(id, certIds)
     );
     if (!ok) return;
     if (target) {
@@ -798,14 +870,18 @@ export default function App() {
       ),
       indice: nextIndex,
       serie: source.serie ? `${source.serie}-COPIA` : '',
+      certificadoPdfUrl: '',
+      certificadoPdfNombre: '',
+      certificadoPdfFecha: '',
+      certificadosHistorial: [],
     };
-    setIsNewItem(false);
-    setDrawerItem(copy);
     const ok = await runCloudWrite(
       'duplicar el equipo',
       saveEquipmentToFirestore(copy, true, allowedEmails, user.uid)
     );
     if (!ok) return;
+    setIsNewItem(false);
+    setDrawerItem(copy);
     recordAudit({
       action: 'CREACION',
       equipmentId: copy.id,
@@ -1414,14 +1490,17 @@ export default function App() {
                 setAssignModalState({ open: true, equipment: eq, person: null });
               }}
               onReturnToWarehouse={handleReturnToWarehouse}
+              onPreviewPdf={(eq) => setPdfPreviewState({ equipment: eq })}
             />
           )}
 
           {activeTab === 'calibraciones' && (
             <CalibrationView
               items={items}
+              canEdit={canEdit}
               onUpdateItem={handleUpdateInline}
               onSelectItem={handleSelectItem}
+              onPreviewPdf={(eq) => setPdfPreviewState({ equipment: eq })}
             />
           )}
 
@@ -1469,6 +1548,10 @@ export default function App() {
       <EquipmentDrawer
         item={drawerItem}
         isNew={isNewItem}
+        canEdit={canEdit}
+        currentUserName={userDisplayName || user.displayName || user.email || ''}
+        currentUserUid={user.uid}
+        allowedEmails={allowedEmails}
         personnel={personnel}
         locationOptions={locationOptions}
         onClose={() => setDrawerItem(null)}
@@ -1476,6 +1559,17 @@ export default function App() {
         onDelete={handleDeleteItem}
         onDuplicate={handleDuplicateItem}
         onQuickAddPerson={handleQuickAddPerson}
+        onPreviewPdf={(eq, certId) =>
+          setPdfPreviewState({ equipment: eq, certificateId: certId })
+        }
+        onAutoPersistCertificates={handleAutoPersistCertificates}
+      />
+
+      {/* PDF Calibration Certificate Preview Modal */}
+      <PdfPreviewModal
+        equipment={pdfPreviewState?.equipment || null}
+        initialCertificateId={pdfPreviewState?.certificateId}
+        onClose={() => setPdfPreviewState(null)}
       />
 
       {/* Bulk Entry & CSV Import Modal */}
@@ -1541,6 +1635,12 @@ export default function App() {
               equipmentIds: items.map((i) => i.id),
               personnelIds: personnel.map((p) => p.id),
               auditLogIds: auditLogs.map((l) => l.id),
+              certificateRefs: items.flatMap((eq) =>
+                (eq.certificadosHistorial || []).map((c) => ({
+                  equipoId: eq.id,
+                  certId: c.id,
+                }))
+              ),
             });
           }}
           onAddOrUpdateMember={(params) =>
@@ -1551,6 +1651,12 @@ export default function App() {
               equipmentIds: items.map((i) => i.id),
               personnelIds: personnel.map((p) => p.id),
               auditLogIds: auditLogs.map((l) => l.id),
+              certificateRefs: items.flatMap((eq) =>
+                (eq.certificadosHistorial || []).map((c) => ({
+                  equipoId: eq.id,
+                  certId: c.id,
+                }))
+              ),
             })
           }
           onRemoveMember={(email) =>
@@ -1560,6 +1666,12 @@ export default function App() {
               equipmentIds: items.map((i) => i.id),
               personnelIds: personnel.map((p) => p.id),
               auditLogIds: auditLogs.map((l) => l.id),
+              certificateRefs: items.flatMap((eq) =>
+                (eq.certificadosHistorial || []).map((c) => ({
+                  equipoId: eq.id,
+                  certId: c.id,
+                }))
+              ),
             })
           }
           onRejectRequest={(uid) => rejectAccessRequest(uid)}

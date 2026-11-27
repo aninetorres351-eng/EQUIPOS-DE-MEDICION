@@ -1,14 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Calculator,
+  CheckCircle2,
   Copy,
+  FileText,
+  History,
+  RefreshCw,
   Trash2,
+  Upload,
   UserCheck,
   UserMinus,
   UserPlus,
   X,
 } from 'lucide-react';
 import {
+  EquipmentCertificate,
   EquipmentItem,
   EstadoActual,
   FrecuenciaCalibracion,
@@ -19,15 +26,28 @@ import {
   calculateDG,
   computeExpirationDate,
   findByDni,
+  formatDateDisplay,
   inferEstado2,
   inferEstadoFromVencimiento,
   PRIMARY_LOCATIONS,
 } from '../utils/equipmentHelpers';
+import {
+  deleteCertificateFromFirestore,
+  formatBytes,
+  readPdfFileAsBase64,
+  saveCertificateBase64ToFirestore,
+} from '../utils/certificateStorage';
+import { sanitizeDocId, WORKSPACE_ID } from '../utils/firestoreService';
 import { LocationField } from './LocationField';
+import { getEquipmentCertificates } from './PdfPreviewModal';
 
 interface EquipmentDrawerProps {
   item: EquipmentItem | null;
   isNew: boolean;
+  canEdit: boolean;
+  currentUserName?: string;
+  currentUserUid: string;
+  allowedEmails: string[];
   personnel: PersonnelMember[];
   locationOptions?: string[];
   onClose: () => void;
@@ -35,6 +55,8 @@ interface EquipmentDrawerProps {
   onDelete: (id: string) => void;
   onDuplicate: (item: EquipmentItem) => void;
   onQuickAddPerson: (person: PersonnelMember) => void;
+  onPreviewPdf?: (item: EquipmentItem, certificateId?: string) => void;
+  onAutoPersistCertificates?: (updatedItem: EquipmentItem) => Promise<void>;
 }
 
 type DrawerSection =
@@ -55,6 +77,10 @@ const SECTIONS: { id: DrawerSection; label: string }[] = [
 export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   item,
   isNew,
+  canEdit,
+  currentUserName,
+  currentUserUid,
+  allowedEmails,
   personnel,
   locationOptions,
   onClose,
@@ -62,6 +88,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   onDelete,
   onDuplicate,
   onQuickAddPerson,
+  onPreviewPdf,
+  onAutoPersistCertificates,
 }) => {
   const [form, setForm] = useState<EquipmentItem | null>(item);
   const [activeSection, setActiveSection] =
@@ -70,13 +98,41 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [wasAutoFilled, setWasAutoFilled] = useState(false);
 
+  const [certCalDate, setCertCalDate] = useState('');
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const [pdfNotice, setPdfNotice] = useState('');
+  const [deletingCertId, setDeletingCertId] = useState<string | null>(null);
+  const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const prevItemIdRef = useRef<string | null>(null);
+
   useEffect(() => {
+    const nextId = item?.id ?? null;
+    const isDifferentItem = prevItemIdRef.current !== nextId;
+    prevItemIdRef.current = nextId;
+
     setForm(item);
-    setConfirmDelete(false);
-    setWasAutoFilled(false);
+    if (isDifferentItem) {
+      setConfirmDelete(false);
+      setWasAutoFilled(false);
+      setCertCalDate(
+        item?.certificadoPdfFecha ||
+          item?.fechaCalibracion ||
+          new Date().toISOString().slice(0, 10)
+      );
+      setUploadingPdf(false);
+      setPdfError('');
+      setPdfNotice('');
+      setDeletingCertId(null);
+      setReplaceTargetId(null);
+    }
   }, [item]);
 
   if (!form) return null;
+
+  const certificates = getEquipmentCertificates(form);
 
   const dg = calculateDG(form.vencimientoCalibracion);
 
@@ -114,8 +170,235 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
     });
   };
 
+  const syncCertificateFields = (
+    base: EquipmentItem,
+    nextHistory: EquipmentCertificate[]
+  ): EquipmentItem => {
+    const primary = nextHistory[0];
+    return {
+      ...base,
+      certificadosHistorial: nextHistory,
+      certificadoPdfUrl: primary?.url || '',
+      certificadoPdfNombre: primary?.fileName || '',
+      certificadoPdfFecha: primary?.calibrationDate || '',
+    };
+  };
+
+  const formatPdfActionError = (err: unknown, fallback: string): string => {
+    const raw = err instanceof Error ? err.message : String(err || '');
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: string;
+        path?: string;
+        operationType?: string;
+      };
+      if (parsed && typeof parsed.error === 'string') {
+        const pathInfo = parsed.path
+          ? ` [${parsed.operationType ? `${parsed.operationType} ` : ''}${parsed.path}]`
+          : '';
+        return `${fallback} (${parsed.error}${pathInfo})`;
+      }
+    } catch {
+      // Plain error message
+    }
+    return raw || fallback;
+  };
+
+  const applyCertificateChange = async (
+    nextHistory: EquipmentCertificate[],
+    successMessage: string
+  ) => {
+    const previousForm = form;
+    const nextForm = syncCertificateFields(form, nextHistory);
+    setForm(nextForm);
+    if (!isNew && onAutoPersistCertificates) {
+      try {
+        await onAutoPersistCertificates(nextForm);
+        setPdfNotice(successMessage);
+      } catch (err) {
+        setForm(previousForm);
+        throw err;
+      }
+    } else {
+      setPdfNotice(
+        `${successMessage} Haz clic en "Registrar Equipo" para guardar el registro.`
+      );
+    }
+  };
+
+  const buildCertificateFromFile = async (
+    file: File,
+    effectiveCalDate: string
+  ): Promise<EquipmentCertificate> => {
+    const { fileName, base64Data, sizeBytes } = await readPdfFileAsBase64(file);
+    const safeEquipoId = !isNew
+      ? form.id
+      : sanitizeDocId(form.id, 'eq');
+    const safeCertId = sanitizeDocId(
+      `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      'cert'
+    );
+
+    if (!isNew) {
+      return saveCertificateBase64ToFirestore({
+        equipmentId: safeEquipoId,
+        certId: safeCertId,
+        fileName,
+        base64Data,
+        sizeBytes,
+        calibrationDate: effectiveCalDate,
+        uploadedBy: currentUserName,
+        allowedEmails,
+        uid: currentUserUid,
+      });
+    }
+
+    return {
+      id: safeCertId,
+      fileName,
+      url: `firestore:${safeCertId}`,
+      storagePath: `workspaces/${WORKSPACE_ID}/equipment/${safeEquipoId}/certificates/${safeCertId}`.slice(
+        0,
+        400
+      ),
+      calibrationDate: effectiveCalDate.slice(0, 20),
+      uploadedAt: new Date().toISOString().slice(0, 40),
+      uploadedBy: (currentUserName || '').trim().slice(0, 160),
+      sizeBytes,
+      base64Data,
+    };
+  };
+
+  const handleUploadNewPdf = async (file: File) => {
+    if (!canEdit) return;
+    setPdfError('');
+    setPdfNotice('');
+    setUploadingPdf(true);
+    let uploaded: EquipmentCertificate | null = null;
+    try {
+      const effectiveCalDate =
+        certCalDate ||
+        form.fechaCalibracion ||
+        new Date().toISOString().slice(0, 10);
+      uploaded = await buildCertificateFromFile(file, effectiveCalDate);
+      const nextHistory = [uploaded, ...certificates].slice(0, 50);
+      await applyCertificateChange(
+        nextHistory,
+        'Certificado PDF guardado en Firestore.'
+      );
+    } catch (err) {
+      if (!isNew && uploaded && !uploaded.base64Data) {
+        await deleteCertificateFromFirestore(form.id, uploaded.id).catch(
+          () => {}
+        );
+      }
+      setPdfError(
+        formatPdfActionError(err, 'No se pudo guardar el certificado PDF.')
+      );
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
+
+  const handleReplacePdf = async (file: File, targetCertId: string) => {
+    if (!canEdit) return;
+    setPdfError('');
+    setPdfNotice('');
+    setUploadingPdf(true);
+    let uploaded: EquipmentCertificate | null = null;
+    try {
+      const targetCert =
+        certificates.find((c) => c.id === targetCertId) || certificates[0];
+      const effectiveCalDate =
+        certCalDate ||
+        targetCert?.calibrationDate ||
+        form.fechaCalibracion ||
+        new Date().toISOString().slice(0, 10);
+
+      uploaded = await buildCertificateFromFile(file, effectiveCalDate);
+
+      const nextHistory = targetCert
+        ? certificates.map((c) => (c.id === targetCert.id ? uploaded! : c))
+        : [uploaded, ...certificates];
+
+      await applyCertificateChange(
+        nextHistory.slice(0, 50),
+        'Certificado PDF reemplazado correctamente.'
+      );
+
+      if (!isNew && targetCert && !targetCert.base64Data) {
+        try {
+          await deleteCertificateFromFirestore(form.id, targetCert.id);
+        } catch {
+          // Ignore old document deletion failure if already absent
+        }
+      }
+    } catch (err) {
+      if (!isNew && uploaded && !uploaded.base64Data) {
+        await deleteCertificateFromFirestore(form.id, uploaded.id).catch(
+          () => {}
+        );
+      }
+      setPdfError(
+        formatPdfActionError(err, 'No se pudo reemplazar el certificado PDF.')
+      );
+    } finally {
+      setUploadingPdf(false);
+      setReplaceTargetId(null);
+    }
+  };
+
+  const handleDeleteCertificate = async (cert: EquipmentCertificate) => {
+    if (!canEdit) return;
+    setPdfError('');
+    setPdfNotice('');
+    setDeletingCertId(cert.id);
+    try {
+      const nextHistory = certificates.filter((c) => c.id !== cert.id);
+      await applyCertificateChange(
+        nextHistory,
+        'Certificado PDF eliminado.'
+      );
+      if (!isNew && !cert.base64Data) {
+        await deleteCertificateFromFirestore(form.id, cert.id).catch(() => {});
+      }
+    } catch (err) {
+      setPdfError(
+        formatPdfActionError(err, 'No se pudo eliminar el certificado PDF.')
+      );
+    } finally {
+      setDeletingCertId(null);
+    }
+  };
+
+  const handlePromoteCertificate = async (certId: string) => {
+    if (!canEdit) return;
+    const target = certificates.find((c) => c.id === certId);
+    if (!target) return;
+    setPdfError('');
+    setPdfNotice('');
+    const nextHistory = [
+      target,
+      ...certificates.filter((c) => c.id !== certId),
+    ];
+    try {
+      await applyCertificateChange(
+        nextHistory,
+        'Certificado marcado como vigente.'
+      );
+    } catch (err) {
+      setPdfError(
+        formatPdfActionError(
+          err,
+          'No se pudo actualizar el certificado vigente.'
+        )
+      );
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEdit) return;
     onSave(form);
   };
 
@@ -473,6 +756,221 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Certificado PDF en la nube + historial */}
+              <div className="border border-slate-200 rounded-lg bg-slate-50/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-blue-700 shrink-0" />
+                      <div>
+                        <h4 className="text-xs font-semibold text-slate-900">
+                          Certificado de Calibración en PDF
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          Formato PDF (máximo 900 KB). Se guarda en Firestore y conserva el historial de certificados anteriores.
+                        </p>
+                      </div>
+                    </div>
+                  {certificates.length > 0 && (
+                    <span className="px-2 py-0.5 text-[11px] font-medium bg-blue-50 text-blue-700 rounded">
+                      {certificates.length}{' '}
+                      {certificates.length === 1 ? 'archivo' : 'archivos'}
+                    </span>
+                  )}
+                </div>
+
+                {canEdit && (
+                  <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                          Fecha del Certificado PDF
+                        </label>
+                        <input
+                          type="date"
+                          value={certCalDate}
+                          onChange={(e) => setCertCalDate(e.target.value)}
+                          disabled={uploadingPdf}
+                          className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                        <input
+                          ref={uploadInputRef}
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) void handleUploadNewPdf(file);
+                          }}
+                        />
+                        <input
+                          ref={replaceInputRef}
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file && replaceTargetId) {
+                              void handleReplacePdf(file, replaceTargetId);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={uploadingPdf}
+                          onClick={() => uploadInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50 transition-colors"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>
+                            {certificates.length > 0
+                              ? 'Adjuntar nuevo PDF'
+                              : 'Subir certificado PDF'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {uploadingPdf && (
+                      <div className="text-[11px] text-blue-700 font-medium">
+                        Procesando y guardando PDF en Firestore...
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {pdfError && (
+                  <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-xs text-red-800">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{pdfError}</span>
+                  </div>
+                )}
+
+                {pdfNotice && (
+                  <div className="flex items-start gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-xs text-emerald-800">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{pdfNotice}</span>
+                  </div>
+                )}
+
+                {certificates.length === 0 ? (
+                  <div className="bg-white border border-dashed border-slate-200 rounded-md px-3 py-4 text-center text-xs text-slate-500">
+                    Sin certificado PDF cargado para este equipo.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {certificates.map((cert, idx) => {
+                      const isPrimary = idx === 0;
+                      const isDeleting = deletingCertId === cert.id;
+                      return (
+                        <div
+                          key={cert.id}
+                          className={`bg-white border rounded-md p-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
+                            isPrimary ? 'border-blue-200' : 'border-slate-200'
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-start gap-2.5">
+                            <FileText
+                              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                isPrimary ? 'text-blue-700' : 'text-slate-400'
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className="text-xs font-medium text-slate-900 truncate max-w-[230px]"
+                                  title={cert.fileName}
+                                >
+                                  {cert.fileName}
+                                </span>
+                                {isPrimary ? (
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 rounded">
+                                    Vigente
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-slate-100 text-slate-600 rounded">
+                                    <History className="w-2.5 h-2.5" />
+                                    Historial
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                                {cert.calibrationDate
+                                  ? `Calib: ${formatDateDisplay(cert.calibrationDate)}`
+                                  : 'Sin fecha de calibración'}
+                                {cert.sizeBytes
+                                  ? ` · ${formatBytes(cert.sizeBytes)}`
+                                  : ''}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {onPreviewPdf && (
+                              <button
+                                type="button"
+                                onClick={() => onPreviewPdf(form, cert.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-700 text-white hover:bg-blue-800 rounded transition-colors"
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span>Ver PDF</span>
+                              </button>
+                            )}
+                            {canEdit && !isPrimary && (
+                              <button
+                                type="button"
+                                disabled={uploadingPdf || isDeleting}
+                                onClick={() =>
+                                  void handlePromoteCertificate(cert.id)
+                                }
+                                className="px-2 py-1 text-[11px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 rounded transition-colors"
+                              >
+                                Usar como vigente
+                              </button>
+                            )}
+                            {canEdit && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={uploadingPdf || isDeleting}
+                                  onClick={() => {
+                                    setReplaceTargetId(cert.id);
+                                    replaceInputRef.current?.click();
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded transition-colors"
+                                  title="Reemplazar este archivo PDF"
+                                >
+                                  <RefreshCw className="w-3 h-3" />
+                                  <span>Reemplazar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={uploadingPdf || isDeleting}
+                                  onClick={() =>
+                                    void handleDeleteCertificate(cert)
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 rounded transition-colors disabled:opacity-50"
+                                  title="Eliminar certificado PDF"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>
+                                    {isDeleting ? 'Eliminando...' : 'Eliminar'}
+                                  </span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </section>
           )}
 
@@ -829,7 +1327,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-          {!isNew ? (
+          {!isNew && canEdit ? (
             <div className="flex items-center gap-2">
               {confirmDelete ? (
                 <div className="flex items-center gap-2">
@@ -870,7 +1368,9 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
               )}
             </div>
           ) : (
-            <div />
+            <div className="text-xs text-slate-500">
+              {!canEdit ? 'Modo solo lectura' : null}
+            </div>
           )}
 
           <div className="flex items-center gap-2.5">
@@ -879,15 +1379,18 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
               onClick={onClose}
               className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100 transition-colors"
             >
-              Cancelar
+              {canEdit ? 'Cancelar' : 'Cerrar'}
             </button>
-            <button
-              type="submit"
-              form="equipment-form"
-              className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 transition-colors"
-            >
-              {isNew ? 'Registrar Equipo' : 'Guardar Cambios'}
-            </button>
+            {canEdit && (
+              <button
+                type="submit"
+                form="equipment-form"
+                disabled={uploadingPdf || deletingCertId !== null}
+                className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50 transition-colors"
+              >
+                {isNew ? 'Registrar Equipo' : 'Guardar Cambios'}
+              </button>
+            )}
           </div>
         </div>
       </div>

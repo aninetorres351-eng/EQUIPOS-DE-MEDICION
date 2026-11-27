@@ -1,0 +1,379 @@
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { EquipmentCertificate } from '../types/equipment';
+import {
+  BOOTSTRAP_ADMIN_EMAIL,
+  clampUtf8,
+  sanitizeDocId,
+  WORKSPACE_ID,
+} from './firestoreService';
+
+// 900 KB binary PDF limit requested by user
+export const MAX_PDF_BYTES = 900 * 1024;
+// Safe Base64 chunk size per Firestore document (well below Firestore's 1 MiB document limit)
+const CHUNK_SIZE_CHARS = 700_000;
+
+export function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function normalizeAllowedEmails(allowedEmails: string[]): string[] {
+  const set = new Set<string>([BOOTSTRAP_ADMIN_EMAIL]);
+  const activeEmail = auth.currentUser?.email?.trim().toLowerCase();
+  if (activeEmail) {
+    set.add(activeEmail.slice(0, 254));
+  }
+  allowedEmails.forEach((email) => {
+    const clean = email.trim().toLowerCase().slice(0, 254);
+    if (clean) set.add(clean);
+  });
+  return Array.from(set).slice(0, 25);
+}
+
+function splitBase64Chunks(base64Data: string): string[] {
+  const chunks: string[] = [];
+  for (let i = 0; i < base64Data.length; i += CHUNK_SIZE_CHARS) {
+    chunks.push(base64Data.slice(i, i + CHUNK_SIZE_CHARS));
+  }
+  return chunks.length > 0 ? chunks : [''];
+}
+
+export async function readPdfFileAsBase64(file: File): Promise<{
+  fileName: string;
+  base64Data: string;
+  sizeBytes: number;
+}> {
+  const isPdfMime = file.type === 'application/pdf';
+  const isPdfExt = file.name.toLowerCase().endsWith('.pdf');
+  if (!isPdfMime && !isPdfExt) {
+    throw new Error('Solo se permiten archivos en formato PDF (.pdf).');
+  }
+  if (file.size <= 0) {
+    throw new Error('El archivo PDF seleccionado está vacío.');
+  }
+  if (file.size > MAX_PDF_BYTES) {
+    throw new Error(
+      `El archivo PDF (${formatBytes(file.size)}) supera el límite máximo de 900 KB para guardarse en Firestore. Por favor comprime el PDF a menos de 900 KB e inténtalo nuevamente.`
+    );
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('No se pudo leer el archivo PDF seleccionado.'));
+      }
+    };
+    reader.onerror = () => {
+      reject(new Error('Error al leer el archivo PDF desde tu dispositivo.'));
+    };
+    reader.readAsDataURL(file);
+  });
+
+  const commaIdx = dataUrl.indexOf(',');
+  const base64Data = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  if (!base64Data) {
+    throw new Error('No se pudo convertir el archivo PDF a Base64.');
+  }
+
+  const cleanFileName = clampUtf8(file.name.trim(), 255) || 'certificado.pdf';
+  return {
+    fileName: cleanFileName,
+    base64Data,
+    sizeBytes: file.size,
+  };
+}
+
+export async function saveCertificateBase64ToFirestore(params: {
+  equipmentId: string;
+  certId?: string;
+  fileName: string;
+  base64Data: string;
+  sizeBytes: number;
+  calibrationDate: string;
+  uploadedBy?: string;
+  allowedEmails: string[];
+  uid: string;
+}): Promise<EquipmentCertificate> {
+  const safeEquipoId = sanitizeDocId(params.equipmentId, 'eq');
+  const safeCertId = sanitizeDocId(
+    params.certId ||
+      `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    'cert'
+  );
+  const cleanFileName =
+    clampUtf8(params.fileName.trim(), 255) || 'certificado.pdf';
+  const cleanCalDate = clampUtf8(params.calibrationDate || '', 20);
+  const uploadedAt = new Date().toISOString().slice(0, 40);
+  const uploadedBy = clampUtf8((params.uploadedBy || '').trim(), 160);
+  const effectiveUid = auth.currentUser?.uid || params.uid;
+  const commaIdx = params.base64Data.indexOf(',');
+  const cleanBase64 = (
+    commaIdx >= 0 ? params.base64Data.slice(commaIdx + 1) : params.base64Data
+  ).replace(/\s+/g, '');
+  if (!cleanBase64) {
+    throw new Error('El contenido Base64 del PDF está vacío.');
+  }
+
+  const safeSizeBytes = Math.max(
+    1,
+    Math.min(
+      MAX_PDF_BYTES,
+      Number.isFinite(params.sizeBytes) && params.sizeBytes > 0
+        ? Math.round(params.sizeBytes)
+        : Math.ceil((cleanBase64.length * 3) / 4)
+    )
+  );
+
+  const cleanAllowed = normalizeAllowedEmails(params.allowedEmails);
+  const chunks = splitBase64Chunks(cleanBase64);
+
+  if (chunks.length > 3) {
+    throw new Error(
+      'El archivo PDF convertido supera el tamaño permitido. Comprime el PDF a menos de 900 KB.'
+    );
+  }
+
+  const certPath = `workspaces/${WORKSPACE_ID}/equipment/${safeEquipoId}/certificates/${safeCertId}`;
+  const certRef = doc(
+    db,
+    'workspaces',
+    WORKSPACE_ID,
+    'equipment',
+    safeEquipoId,
+    'certificates',
+    safeCertId
+  );
+
+  let certCreated = false;
+  let activePath = certPath;
+  try {
+    const certPayload: Record<string, unknown> = {
+      id: safeCertId,
+      equipoId: safeEquipoId,
+      workspaceId: WORKSPACE_ID,
+      allowedEmails: cleanAllowed,
+      fileName: cleanFileName,
+      calibrationDate: cleanCalDate,
+      sizeBytes: safeSizeBytes,
+      pdfBase64: chunks[0],
+      chunkCount: chunks.length,
+      uploadedAt,
+      createdByUid: effectiveUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (uploadedBy) {
+      certPayload.uploadedBy = uploadedBy;
+    }
+
+    await setDoc(certRef, certPayload);
+    certCreated = true;
+
+    for (let idx = 1; idx < chunks.length; idx++) {
+      const chunkId = `part-${idx}`;
+      activePath = `${certPath}/chunks/${chunkId}`;
+      const chunkRef = doc(
+        db,
+        'workspaces',
+        WORKSPACE_ID,
+        'equipment',
+        safeEquipoId,
+        'certificates',
+        safeCertId,
+        'chunks',
+        chunkId
+      );
+      await setDoc(chunkRef, {
+        workspaceId: WORKSPACE_ID,
+        allowedEmails: cleanAllowed,
+        equipoId: safeEquipoId,
+        certId: safeCertId,
+        chunkIndex: idx,
+        data: chunks[idx],
+        createdByUid: effectiveUid,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    if (certCreated) {
+      await deleteDoc(certRef).catch(() => {});
+    }
+    handleFirestoreError(err, OperationType.CREATE, activePath);
+  }
+
+  return {
+    id: safeCertId,
+    fileName: cleanFileName,
+    url: `firestore:${safeCertId}`,
+    storagePath: certPath.slice(0, 400),
+    calibrationDate: cleanCalDate,
+    uploadedAt,
+    uploadedBy,
+    sizeBytes: safeSizeBytes,
+  };
+}
+
+export async function fetchCertificateBase64FromFirestore(
+  equipmentId: string,
+  certId: string
+): Promise<string> {
+  const safeEquipoId = sanitizeDocId(equipmentId, 'eq');
+  const safeCertId = sanitizeDocId(certId, 'cert');
+  const certPath = `workspaces/${WORKSPACE_ID}/equipment/${safeEquipoId}/certificates/${safeCertId}`;
+
+  try {
+    const certSnap = await getDoc(
+      doc(
+        db,
+        'workspaces',
+        WORKSPACE_ID,
+        'equipment',
+        safeEquipoId,
+        'certificates',
+        safeCertId
+      )
+    );
+    if (!certSnap.exists()) {
+      throw new Error(
+        'No se encontró el archivo PDF en Firestore. Es posible que haya sido eliminado.'
+      );
+    }
+
+    const data = certSnap.data();
+    const basePart = String(data.pdfBase64 || '');
+    const chunkCount = Number(data.chunkCount || 1);
+
+    if (chunkCount <= 1) {
+      return basePart;
+    }
+
+    const parts = [basePart];
+    for (let idx = 1; idx < chunkCount; idx++) {
+      const chunkSnap = await getDoc(
+        doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeEquipoId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          `part-${idx}`
+        )
+      );
+      if (chunkSnap.exists()) {
+        parts.push(String(chunkSnap.data().data || ''));
+      }
+    }
+    return parts.join('');
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.includes('No se encontró el archivo PDF')
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.GET, certPath);
+  }
+}
+
+export function base64ToPdfBlob(base64Data: string): Blob {
+  const commaIdx = base64Data.indexOf(',');
+  const rawBase64 = commaIdx >= 0 ? base64Data.slice(commaIdx + 1) : base64Data;
+  const cleanBase64 = rawBase64
+    .replace(/\s+/g, '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+  const binary = atob(cleanBase64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
+export function base64ToPdfBlobUrl(base64Data: string): string {
+  const blob = base64ToPdfBlob(base64Data);
+  return URL.createObjectURL(blob);
+}
+
+export async function deleteCertificateFromFirestore(
+  equipmentId: string,
+  certId: string
+): Promise<void> {
+  const safeEquipoId = sanitizeDocId(equipmentId, 'eq');
+  const safeCertId = sanitizeDocId(certId, 'cert');
+  const certPath = `workspaces/${WORKSPACE_ID}/equipment/${safeEquipoId}/certificates/${safeCertId}`;
+
+  try {
+    // Delete any overflow chunks first (up to part-3)
+    await Promise.all([
+      deleteDoc(
+        doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeEquipoId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          'part-1'
+        )
+      ).catch(() => {}),
+      deleteDoc(
+        doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeEquipoId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          'part-2'
+        )
+      ).catch(() => {}),
+      deleteDoc(
+        doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeEquipoId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          'part-3'
+        )
+      ).catch(() => {}),
+    ]);
+    await deleteDoc(
+      doc(
+        db,
+        'workspaces',
+        WORKSPACE_ID,
+        'equipment',
+        safeEquipoId,
+        'certificates',
+        safeCertId
+      )
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, certPath);
+  }
+}

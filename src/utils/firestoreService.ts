@@ -3,7 +3,10 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentReference,
+  DocumentSnapshot,
   getDoc,
+  getDocFromServer,
   onSnapshot,
   query,
   serverTimestamp,
@@ -13,10 +16,11 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AuditAction,
   AuditLogEntry,
+  EquipmentCertificate,
   EquipmentItem,
   EstadoActual,
   FrecuenciaCalibracion,
@@ -43,6 +47,11 @@ export const BLUEPRINT_MAX = {
   grEnvio: 120,
   grRecepcion: 120,
   ubicacionActual: 120,
+  certificadoPdfUrl: 1000,
+  certificadoPdfNombre: 255,
+  certificadoPdfFecha: 20,
+  certificadoStoragePath: 400,
+  uploadedAt: 40,
   dni: 30,
   nombreApellido: 200,
   cargo: 160,
@@ -83,8 +92,15 @@ export interface AccessRequestDoc {
 }
 
 export function sanitizeDocId(rawId: string, fallbackPrefix = 'doc'): string {
-  const cleaned = rawId
-    .trim()
+  const trimmed = rawId.trim();
+  if (
+    trimmed.length >= 1 &&
+    trimmed.length <= 128 &&
+    /^[a-zA-Z0-9_-]+$/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  const cleaned = trimmed
     .replace(/[^a-zA-Z0-9_-]/g, '-')
     .replace(/-+/g, '-')
     .slice(0, 110);
@@ -96,9 +112,37 @@ export function sanitizeDocId(rawId: string, fallbackPrefix = 'doc'): string {
     .slice(2, 7)}`;
 }
 
-function clampStr(val: unknown, max: number): string {
+const utf8Encoder = new TextEncoder();
+
+export function clampUtf8(val: unknown, maxBytes: number): string {
   if (val === null || val === undefined) return '';
-  return String(val).slice(0, max);
+  let str = String(val);
+  if (utf8Encoder.encode(str).length <= maxBytes) {
+    return str;
+  }
+  let lo = 0;
+  let hi = Math.min(str.length, maxBytes);
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (utf8Encoder.encode(str.slice(0, mid)).length <= maxBytes) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  str = str.slice(0, lo);
+  // Avoid leaving a dangling high surrogate
+  if (str.length > 0) {
+    const last = str.charCodeAt(str.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) {
+      str = str.slice(0, -1);
+    }
+  }
+  return str;
+}
+
+function clampStr(val: unknown, max: number): string {
+  return clampUtf8(val, max);
 }
 
 function normalizeEmail(email: string): string {
@@ -144,10 +188,110 @@ function ensureAllowedEmailsList(allowedEmails: string[]): string[] {
   return Array.from(set).slice(0, MAX_WORKSPACE_MEMBERS);
 }
 
+function resolveCompactCertificateUrl(
+  rawUrl: unknown,
+  certId: string
+): string {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (
+    trimmed &&
+    !trimmed.startsWith('data:') &&
+    !trimmed.startsWith('blob:') &&
+    trimmed.length <= BLUEPRINT_MAX.certificadoPdfUrl
+  ) {
+    return trimmed;
+  }
+  return `firestore:${certId}`;
+}
+
+function buildCompactCertificatePath(
+  safeEquipoId: string,
+  safeCertId: string
+): string {
+  const fullPath = `workspaces/${WORKSPACE_ID}/equipment/${safeEquipoId}/certificates/${safeCertId}`;
+  if (fullPath.length <= BLUEPRINT_MAX.certificadoStoragePath) {
+    return fullPath;
+  }
+  return `certificates/${safeCertId}`.slice(
+    0,
+    BLUEPRINT_MAX.certificadoStoragePath
+  );
+}
+
+function sanitizeCertificateHistory(item: EquipmentItem): EquipmentCertificate[] {
+  const rawList = Array.isArray(item.certificadosHistorial)
+    ? item.certificadosHistorial
+    : [];
+  const safeEquipoId = sanitizeDocId(item.id, 'eq');
+
+  const sanitized = rawList
+    .filter(
+      (c): c is EquipmentCertificate =>
+        Boolean(c && typeof c === 'object' && c.fileName && (c.url || c.id))
+    )
+    .slice(0, 50)
+    .map((c, idx) => {
+      const safeCertId = sanitizeDocId(c.id || `cert-${idx}`, 'cert');
+      const rawStoragePath =
+        typeof c.storagePath === 'string' ? c.storagePath.trim() : '';
+      const storagePath =
+        rawStoragePath &&
+        !rawStoragePath.startsWith('equipos/') &&
+        rawStoragePath.length <= BLUEPRINT_MAX.certificadoStoragePath
+          ? rawStoragePath
+          : buildCompactCertificatePath(safeEquipoId, safeCertId);
+
+      return {
+        id: safeCertId,
+        fileName:
+          clampStr(c.fileName, BLUEPRINT_MAX.certificadoPdfNombre) ||
+          'certificado.pdf',
+        url: resolveCompactCertificateUrl(c.url, safeCertId),
+        storagePath,
+        calibrationDate: clampStr(
+          c.calibrationDate,
+          BLUEPRINT_MAX.certificadoPdfFecha
+        ),
+        uploadedAt:
+          clampStr(c.uploadedAt, BLUEPRINT_MAX.uploadedAt) ||
+          new Date().toISOString().slice(0, BLUEPRINT_MAX.uploadedAt),
+        uploadedBy: clampStr(c.uploadedBy || '', BLUEPRINT_MAX.displayName),
+        sizeBytes:
+          Number.isFinite(Number(c.sizeBytes)) && Number(c.sizeBytes) >= 0
+            ? Number(c.sizeBytes)
+            : 0,
+      };
+    });
+
+  if (sanitized.length === 0 && item.certificadoPdfUrl) {
+    const legacyCertId = sanitizeDocId(`cert-${item.id || '0'}`, 'cert');
+    sanitized.push({
+      id: legacyCertId,
+      fileName:
+        clampStr(item.certificadoPdfNombre, BLUEPRINT_MAX.certificadoPdfNombre) ||
+        'certificado.pdf',
+      url: resolveCompactCertificateUrl(item.certificadoPdfUrl, legacyCertId),
+      storagePath: buildCompactCertificatePath(safeEquipoId, legacyCertId),
+      calibrationDate: clampStr(
+        item.certificadoPdfFecha || item.fechaCalibracion,
+        BLUEPRINT_MAX.certificadoPdfFecha
+      ),
+      uploadedAt: new Date().toISOString().slice(0, BLUEPRINT_MAX.uploadedAt),
+      uploadedBy: '',
+      sizeBytes: 0,
+    });
+  }
+
+  return sanitized;
+}
+
 export function buildEquipmentFields(
   item: EquipmentItem,
   allowedEmails: string[]
 ) {
+  const history = sanitizeCertificateHistory(item);
+  const currentCert = history[0] || null;
+
   return {
     workspaceId: WORKSPACE_ID,
     allowedEmails: ensureAllowedEmailsList(allowedEmails),
@@ -185,6 +329,10 @@ export function buildEquipmentFields(
     estante: clampStr(item.estante, BLUEPRINT_MAX.estante),
     letra: clampStr(item.letra, BLUEPRINT_MAX.letra),
     columna: clampStr(item.columna, BLUEPRINT_MAX.columna),
+    certificadoPdfUrl: currentCert ? currentCert.url : '',
+    certificadoPdfNombre: currentCert ? currentCert.fileName : '',
+    certificadoPdfFecha: currentCert ? currentCert.calibrationDate : '',
+    certificadosHistorial: history,
   };
 }
 
@@ -425,6 +573,30 @@ export function subscribeToEquipment(
     (snapshot) => {
       const list: EquipmentItem[] = snapshot.docs.map((d) => {
         const data = d.data();
+        const rawHist = Array.isArray(data.certificadosHistorial)
+          ? (data.certificadosHistorial as EquipmentCertificate[])
+          : [];
+        const fallbackUrl = String(data.certificadoPdfUrl || '');
+        const certificadosHistorial: EquipmentCertificate[] =
+          rawHist.length > 0
+            ? rawHist
+            : fallbackUrl
+              ? [
+                  {
+                    id: `legacy-${d.id}`,
+                    fileName: String(
+                      data.certificadoPdfNombre || 'certificado.pdf'
+                    ),
+                    url: fallbackUrl,
+                    storagePath: '',
+                    calibrationDate: String(
+                      data.certificadoPdfFecha || data.fechaCalibracion || ''
+                    ),
+                    uploadedAt: '',
+                  },
+                ]
+              : [];
+
         return {
           id: d.id,
           indice: Number(data.indice) || 1,
@@ -456,6 +628,15 @@ export function subscribeToEquipment(
           estante: String(data.estante || ''),
           letra: String(data.letra || ''),
           columna: String(data.columna || ''),
+          certificadoPdfUrl:
+            certificadosHistorial[0]?.url || fallbackUrl || '',
+          certificadoPdfNombre:
+            certificadosHistorial[0]?.fileName ||
+            String(data.certificadoPdfNombre || ''),
+          certificadoPdfFecha:
+            certificadosHistorial[0]?.calibrationDate ||
+            String(data.certificadoPdfFecha || ''),
+          certificadosHistorial,
         };
       });
       list.sort((a, b) => a.indice - b.indice);
@@ -614,12 +795,13 @@ export async function logEquipmentAuditEvent(params: {
     clampStr(params.details.trim(), BLUEPRINT_MAX.auditDetails) ||
     'Movimiento registrado';
   const timestampIso = new Date().toISOString().slice(0, BLUEPRINT_MAX.timestampIso);
+  const effectiveActorUid = auth.currentUser?.uid || params.actorUid;
 
   try {
     await setDoc(doc(db, 'workspaces', WORKSPACE_ID, 'auditLogs', logId), {
       workspaceId: WORKSPACE_ID,
       allowedEmails: ensureAllowedEmailsList(params.allowedEmails),
-      actorUid: params.actorUid,
+      actorUid: effectiveActorUid,
       actorEmail: cleanEmail,
       actorName: cleanName,
       action: params.action,
@@ -688,6 +870,20 @@ export function classifyEquipmentChange(
     }
   }
 
+  const prevCerts = prev.certificadosHistorial || [];
+  const nextCerts = next.certificadosHistorial || [];
+  if (
+    prevCerts.length !== nextCerts.length ||
+    prevCerts[0]?.id !== nextCerts[0]?.id
+  ) {
+    changedKeys.add('certificado');
+    const prevLabel = prevCerts[0]?.fileName || 'Sin PDF';
+    const nextLabel = nextCerts[0]?.fileName || 'Sin PDF';
+    diffs.push(
+      `PDF Certificado (${prevCerts.length} → ${nextCerts.length}): "${prevLabel}" → "${nextLabel}"`
+    );
+  }
+
   if (diffs.length === 0) return null;
 
   const hadAssignee =
@@ -724,6 +920,65 @@ export function classifyEquipmentChange(
   };
 }
 
+function isLegacyUpdateFallbackError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  return (
+    code.includes('permission-denied') ||
+    code.includes('not-found') ||
+    msg.includes('permission') ||
+    msg.includes('not-found') ||
+    msg.includes('no document to update')
+  );
+}
+
+function resolvePreservedAllowedEmails(
+  existingAllowedRaw: unknown,
+  fallbackAllowed: string[]
+): string[] {
+  if (
+    Array.isArray(existingAllowedRaw) &&
+    existingAllowedRaw.length >= 1 &&
+    existingAllowedRaw.length <= MAX_WORKSPACE_MEMBERS &&
+    existingAllowedRaw.every((e): e is string => typeof e === 'string') &&
+    existingAllowedRaw.includes(BOOTSTRAP_ADMIN_EMAIL)
+  ) {
+    return existingAllowedRaw;
+  }
+  if (Array.isArray(existingAllowedRaw)) {
+    const clean = existingAllowedRaw
+      .filter((e): e is string => typeof e === 'string')
+      .map((e) => normalizeEmail(e))
+      .filter(Boolean);
+    if (clean.length > 0) {
+      return ensureAllowedEmailsList(clean);
+    }
+  }
+  return ensureAllowedEmailsList(fallbackAllowed);
+}
+
+function hasValidFirestoreTimestamp(val: unknown): boolean {
+  return Boolean(
+    val &&
+      typeof val === 'object' &&
+      'toMillis' in val &&
+      typeof (val as { toMillis?: unknown }).toMillis === 'function'
+  );
+}
+
+async function fetchDocPreferServer(
+  ref: DocumentReference
+): Promise<DocumentSnapshot> {
+  try {
+    return await getDocFromServer(ref);
+  } catch {
+    return getDoc(ref);
+  }
+}
+
 export async function saveEquipmentToFirestore(
   item: EquipmentItem,
   isNew: boolean,
@@ -734,21 +989,63 @@ export async function saveEquipmentToFirestore(
   const path = `workspaces/${WORKSPACE_ID}/equipment/${safeId}`;
   const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
   const fields = buildEquipmentFields(item, allowedEmails);
+  const effectiveUid = auth.currentUser?.uid || uid;
 
   try {
     if (isNew) {
       await setDoc(ref, {
         ...fields,
-        createdByUid: uid,
+        createdByUid: effectiveUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       const { workspaceId: _w, allowedEmails: _a, ...mutableFields } = fields;
-      await updateDoc(ref, {
-        ...mutableFields,
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await updateDoc(ref, {
+          ...mutableFields,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (updateErr) {
+        if (!isLegacyUpdateFallbackError(updateErr)) {
+          throw updateErr;
+        }
+        const existingSnap = await fetchDocPreferServer(ref);
+        if (!existingSnap.exists()) {
+          await setDoc(ref, {
+            ...fields,
+            createdByUid: effectiveUid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const existingData = existingSnap.data();
+          const hasValidCreatedBy =
+            typeof existingData.createdByUid === 'string' &&
+            /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.createdByUid);
+          const hasValidWorkspaceId =
+            typeof existingData.workspaceId === 'string' &&
+            /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.workspaceId);
+
+          await setDoc(ref, {
+            ...fields,
+            workspaceId: hasValidWorkspaceId
+              ? existingData.workspaceId
+              : WORKSPACE_ID,
+            allowedEmails: resolvePreservedAllowedEmails(
+              existingData.allowedEmails,
+              fields.allowedEmails
+            ),
+            createdByUid: hasValidCreatedBy
+              ? existingData.createdByUid
+              : effectiveUid,
+            createdAt: hasValidFirestoreTimestamp(existingData.createdAt)
+              ? existingData.createdAt
+              : serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
     }
   } catch (error) {
     handleFirestoreError(
@@ -759,13 +1056,72 @@ export async function saveEquipmentToFirestore(
   }
 }
 
-export async function deleteEquipmentFromFirestore(id: string): Promise<void> {
+export async function deleteEquipmentFromFirestore(
+  id: string,
+  certIds: string[] = []
+): Promise<void> {
   const safeId = sanitizeDocId(id, 'eq');
   const path = `workspaces/${WORKSPACE_ID}/equipment/${safeId}`;
   try {
     await deleteDoc(doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+
+  for (const certId of certIds) {
+    const safeCertId = sanitizeDocId(certId, 'cert');
+    await Promise.all([
+      deleteDoc(
+        doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          'part-1'
+        )
+      ).catch(() => {}),
+      deleteDoc(
+        doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          'part-2'
+        )
+      ).catch(() => {}),
+      deleteDoc(
+        doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          'part-3'
+        )
+      ).catch(() => {}),
+    ]);
+    await deleteDoc(
+      doc(
+        db,
+        'workspaces',
+        WORKSPACE_ID,
+        'equipment',
+        safeId,
+        'certificates',
+        safeCertId
+      )
+    ).catch(() => {});
   }
 }
 
@@ -779,21 +1135,63 @@ export async function savePersonnelToFirestore(
   const path = `workspaces/${WORKSPACE_ID}/personnel/${safeId}`;
   const ref = doc(db, 'workspaces', WORKSPACE_ID, 'personnel', safeId);
   const fields = buildPersonnelFields(person, allowedEmails);
+  const effectiveUid = auth.currentUser?.uid || uid;
 
   try {
     if (isNew) {
       await setDoc(ref, {
         ...fields,
-        createdByUid: uid,
+        createdByUid: effectiveUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       const { workspaceId: _w, allowedEmails: _a, ...mutableFields } = fields;
-      await updateDoc(ref, {
-        ...mutableFields,
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await updateDoc(ref, {
+          ...mutableFields,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (updateErr) {
+        if (!isLegacyUpdateFallbackError(updateErr)) {
+          throw updateErr;
+        }
+        const existingSnap = await fetchDocPreferServer(ref);
+        if (!existingSnap.exists()) {
+          await setDoc(ref, {
+            ...fields,
+            createdByUid: effectiveUid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const existingData = existingSnap.data();
+          const hasValidCreatedBy =
+            typeof existingData.createdByUid === 'string' &&
+            /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.createdByUid);
+          const hasValidWorkspaceId =
+            typeof existingData.workspaceId === 'string' &&
+            /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.workspaceId);
+
+          await setDoc(ref, {
+            ...fields,
+            workspaceId: hasValidWorkspaceId
+              ? existingData.workspaceId
+              : WORKSPACE_ID,
+            allowedEmails: resolvePreservedAllowedEmails(
+              existingData.allowedEmails,
+              fields.allowedEmails
+            ),
+            createdByUid: hasValidCreatedBy
+              ? existingData.createdByUid
+              : effectiveUid,
+            createdAt: hasValidFirestoreTimestamp(existingData.createdAt)
+              ? existingData.createdAt
+              : serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
     }
   } catch (error) {
     handleFirestoreError(
@@ -849,6 +1247,8 @@ export async function batchImportEquipmentToFirestore(
     });
   }
 
+  const effectiveUid = auth.currentUser?.uid || uid;
+
   newItems.forEach((item, idx) => {
     const safeId = sanitizeDocId(item.id || `imp-${Date.now()}-${idx}`, 'imp');
     const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
@@ -856,7 +1256,7 @@ export async function batchImportEquipmentToFirestore(
     ops.push((b) =>
       b.set(ref, {
         ...fields,
-        createdByUid: uid,
+        createdByUid: effectiveUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
@@ -887,6 +1287,8 @@ export async function batchImportPersonnelToFirestore(
     });
   }
 
+  const effectiveUid = auth.currentUser?.uid || uid;
+
   members.forEach((member, idx) => {
     const safeId = sanitizeDocId(
       member.id || `per-imp-${Date.now()}-${idx}`,
@@ -897,7 +1299,7 @@ export async function batchImportPersonnelToFirestore(
     ops.push((b) =>
       b.set(ref, {
         ...fields,
-        createdByUid: uid,
+        createdByUid: effectiveUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
@@ -948,7 +1350,8 @@ async function syncAllowedEmailsAcrossWorkspace(
   nextEditorEmails: string[],
   equipmentIds: string[],
   personnelIds: string[],
-  auditLogIds: string[]
+  auditLogIds: string[],
+  certificateRefs: Array<{ equipoId: string; certId: string }> = []
 ): Promise<void> {
   const cleanAllowed = ensureAllowedEmailsList(nextAllowedEmails);
   const cleanEditors = ensureAllowedEmailsList(nextEditorEmails);
@@ -994,6 +1397,39 @@ async function syncAllowedEmailsAcrossWorkspace(
       })
     );
   });
+  const existingCertDocs = await Promise.all(
+    certificateRefs
+      .filter(({ certId }) => certId && !certId.startsWith('legacy-'))
+      .map(async ({ equipoId, certId }) => {
+        const safeEquipoId = sanitizeDocId(equipoId, 'eq');
+        const safeCertId = sanitizeDocId(certId, 'cert');
+        const certRef = doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeEquipoId,
+          'certificates',
+          safeCertId
+        );
+        try {
+          const snap = await getDoc(certRef);
+          return snap.exists() ? certRef : null;
+        } catch {
+          return null;
+        }
+      })
+  );
+
+  existingCertDocs.forEach((certRef) => {
+    if (!certRef) return;
+    ops.push((b) =>
+      b.update(certRef, {
+        allowedEmails: cleanAllowed,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
 
   if (ops.length > 0) {
     await commitInChunks(
@@ -1013,6 +1449,7 @@ export async function addOrUpdateAuthorizedMember(params: {
   equipmentIds: string[];
   personnelIds: string[];
   auditLogIds?: string[];
+  certificateRefs?: Array<{ equipoId: string; certId: string }>;
   requestUidToApprove?: string;
 }): Promise<void> {
   const emailLower = normalizeEmail(params.email);
@@ -1027,12 +1464,13 @@ export async function addOrUpdateAuthorizedMember(params: {
       params.displayName || emailLower,
       BLUEPRINT_MAX.displayName
     );
+    const effectiveAdminUid = auth.currentUser?.uid || params.adminUid;
     if (!existing.exists()) {
       await setDoc(authRef, {
         email: emailLower,
         displayName: cleanName,
         role: params.role,
-        addedByUid: params.adminUid,
+        addedByUid: effectiveAdminUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -1066,7 +1504,8 @@ export async function addOrUpdateAuthorizedMember(params: {
     Array.from(editorsSet),
     params.equipmentIds,
     params.personnelIds,
-    params.auditLogIds || []
+    params.auditLogIds || [],
+    params.certificateRefs || []
   );
 
   if (params.requestUidToApprove) {
@@ -1088,6 +1527,7 @@ export async function removeAuthorizedMember(params: {
   equipmentIds: string[];
   personnelIds: string[];
   auditLogIds?: string[];
+  certificateRefs?: Array<{ equipoId: string; certId: string }>;
 }): Promise<void> {
   const emailLower = normalizeEmail(params.email);
   if (!emailLower || emailLower === BOOTSTRAP_ADMIN_EMAIL) return;
@@ -1111,7 +1551,8 @@ export async function removeAuthorizedMember(params: {
     nextEditors,
     params.equipmentIds,
     params.personnelIds,
-    params.auditLogIds || []
+    params.auditLogIds || [],
+    params.certificateRefs || []
   );
 }
 

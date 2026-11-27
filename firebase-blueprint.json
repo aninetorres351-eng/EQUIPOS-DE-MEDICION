@@ -199,6 +199,10 @@
         "estante": { "type": "string", "maxLength": 40 },
         "letra": { "type": "string", "maxLength": 20 },
         "columna": { "type": "string", "maxLength": 40 },
+        "certificadoPdfUrl": { "type": "string", "maxLength": 1000 },
+        "certificadoPdfNombre": { "type": "string", "maxLength": 255 },
+        "certificadoPdfFecha": { "type": "string", "maxLength": 20 },
+        "certificadosHistorial": { "type": "array" },
         "createdByUid": {
           "type": "string",
           "minLength": 1,
@@ -365,6 +369,147 @@
         "timestampIso",
         "createdAt"
       ]
+    },
+    "EquipmentCertificateDoc": {
+      "title": "EquipmentCertificateDoc",
+      "description": "Base64 PDF calibration certificate stored in Firestore under /workspaces/{workspaceId}/equipment/{equipmentId}/certificates/{certId}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "equipoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "allowedEmails": {
+          "type": "array"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "calibrationDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "pdfBase64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 750000
+        },
+        "chunkCount": {
+          "type": "number"
+        },
+        "uploadedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "equipoId",
+        "workspaceId",
+        "allowedEmails",
+        "fileName",
+        "calibrationDate",
+        "sizeBytes",
+        "pdfBase64",
+        "chunkCount",
+        "uploadedAt",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EquipmentCertificateChunk": {
+      "title": "EquipmentCertificateChunk",
+      "description": "Overflow Base64 chunk for PDFs up to 900 KB stored under /workspaces/{workspaceId}/equipment/{equipmentId}/certificates/{certId}/chunks/{chunkId}.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "allowedEmails": {
+          "type": "array"
+        },
+        "equipoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "certId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 750000
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "allowedEmails",
+        "equipoId",
+        "certId",
+        "chunkIndex",
+        "data",
+        "createdByUid",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -395,6 +540,14 @@
     "/workspaces/{workspaceId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable movement audit history for equipment operations"
+    },
+    "/workspaces/{workspaceId}/equipment/{equipmentId}/certificates/{certId}": {
+      "schema": { "$ref": "#/entities/EquipmentCertificateDoc" },
+      "description": "Base64 PDF calibration certificates per equipment item (max 900 KB per PDF)"
+    },
+    "/workspaces/{workspaceId}/equipment/{equipmentId}/certificates/{certId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EquipmentCertificateChunk" },
+      "description": "Overflow Base64 chunks for calibration PDFs exceeding 700 KB Base64"
     }
   }
 }
