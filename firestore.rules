@@ -460,15 +460,11 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && 'aninetorres351@gmail.com' in incoming().allowedEmails
           && (
-            (
-              isAdmin()
-              && incoming().diff(existing()).affectedKeys().hasOnly(['allowedEmails', 'updatedAt'])
-            )
+            isAdmin()
             || (
               isWorkspaceEditor(workspaceId)
               && (
-                isAdmin()
-                || !('allowedEmails' in existing())
+                !('allowedEmails' in existing())
                 || !(existing().allowedEmails is list)
                 || existing().allowedEmails.size() == 0
                 || existing().allowedEmails.size() > 25
@@ -665,15 +661,11 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && 'aninetorres351@gmail.com' in incoming().allowedEmails
           && (
-            (
-              isAdmin()
-              && incoming().diff(existing()).affectedKeys().hasOnly(['allowedEmails', 'updatedAt'])
-            )
+            isAdmin()
             || (
               isWorkspaceEditor(workspaceId)
               && (
-                isAdmin()
-                || !('allowedEmails' in existing())
+                !('allowedEmails' in existing())
                 || !(existing().allowedEmails is list)
                 || existing().allowedEmails.size() == 0
                 || existing().allowedEmails.size() > 25

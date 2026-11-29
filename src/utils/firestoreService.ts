@@ -173,10 +173,10 @@ function validEstado(val: unknown): EstadoActual {
 }
 
 function validUbicacion(val: unknown): UbicacionActual {
-  const s = String(val || '')
-    .trim()
-    .toUpperCase()
-    .slice(0, BLUEPRINT_MAX.ubicacionActual);
+  const s = clampStr(
+    String(val || '').trim().toUpperCase(),
+    BLUEPRINT_MAX.ubicacionActual
+  );
   return s || 'ALM MALV';
 }
 
