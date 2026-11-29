@@ -1,5 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarCheck2, FileSpreadsheet, FileText, X } from 'lucide-react';
+import {
+  CalendarCheck2,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  X,
+} from 'lucide-react';
 import {
   EquipmentItem,
   FrecuenciaCalibracion,
@@ -11,6 +18,7 @@ import {
   inferEstado2,
   inferEstadoFromVencimiento,
 } from '../utils/equipmentHelpers';
+import { downloadCertificatePdf } from '../utils/certificateStorage';
 import { exportCalibrationReportExcel } from '../utils/excelExport';
 import { getEquipmentCertificates } from './PdfPreviewModal';
 
@@ -20,6 +28,7 @@ interface CalibrationViewProps {
   onUpdateItem: (item: EquipmentItem) => void;
   onSelectItem: (item: EquipmentItem) => void;
   onPreviewPdf?: (item: EquipmentItem) => void;
+  onDownloadPdf?: (item: EquipmentItem) => void | Promise<void>;
 }
 
 export const CalibrationView: React.FC<CalibrationViewProps> = ({
@@ -28,6 +37,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
   onUpdateItem,
   onSelectItem,
   onPreviewPdf,
+  onDownloadPdf,
 }) => {
   const [statusFilter, setStatusFilter] = useState<
     'ALL' | 'VENCIDO' | 'POR CALIBRAR' | 'VIGENTE'
@@ -37,6 +47,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
   const [fechaCal, setFechaCal] = useState('');
   const [frecuencia, setFrecuencia] = useState<FrecuenciaCalibracion>('ANUAL');
   const [certificado, setCertificado] = useState('');
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const sortedItems = useMemo(() => {
     const filtered = items.filter((item) =>
@@ -55,6 +66,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
 
   const openCalibrateModal = (item: EquipmentItem, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!canEdit) return;
     const today = new Date().toISOString().slice(0, 10);
     setCalibratingItem(item);
     setFechaCal(today);
@@ -153,7 +165,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
                 <th className="px-3 py-2.5">Estado</th>
                 <th className="px-3 py-2.5">N° Certificado</th>
                 <th className="px-3 py-2.5 text-center">Certificado</th>
-                <th className="px-3 py-2.5 text-right">Acción</th>
+                {canEdit && <th className="px-3 py-2.5 text-right">Acción</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -223,23 +235,54 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
                     <td className="px-3 py-2 text-center whitespace-nowrap">
                       {(() => {
                         const certs = getEquipmentCertificates(item);
-                        if (certs.length > 0 && onPreviewPdf) {
+                        if (certs.length > 0) {
+                          const isDownloading = downloadingId === item.id;
                           return (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onPreviewPdf(item);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-blue-700 text-white hover:bg-blue-800 rounded transition-colors"
-                            >
-                              <FileText className="w-3 h-3" />
-                              <span>
-                                {certs.length > 1
-                                  ? `Ver PDF (${certs.length})`
-                                  : 'Ver PDF'}
-                              </span>
-                            </button>
+                            <div className="inline-flex items-center justify-center gap-1.5">
+                              {onPreviewPdf && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onPreviewPdf(item);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-700 text-white hover:bg-blue-800 rounded transition-colors"
+                                >
+                                  <FileText className="w-3 h-3" />
+                                  <span>
+                                    {certs.length > 1
+                                      ? `Ver (${certs.length})`
+                                      : 'Ver PDF'}
+                                  </span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isDownloading}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDownloadingId(item.id);
+                                  const task = onDownloadPdf
+                                    ? Promise.resolve(onDownloadPdf(item))
+                                    : downloadCertificatePdf(item.id, certs[0]);
+                                  void task.finally(() => {
+                                    setDownloadingId((curr) =>
+                                      curr === item.id ? null : curr
+                                    );
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded transition-colors disabled:opacity-50"
+                                title={`Descargar ${certs[0].fileName}`}
+                                aria-label={`Descargar certificado PDF de ${item.codigoSical || item.descripcion}`}
+                              >
+                                {isDownloading ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Download className="w-3 h-3 text-slate-600" />
+                                )}
+                                <span>Descargar</span>
+                              </button>
+                            </div>
                           );
                         }
                         return (
@@ -249,8 +292,8 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
                         );
                       })()}
                     </td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap">
-                      {canEdit ? (
+                    {canEdit && (
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={(e) => openCalibrateModal(item, e)}
@@ -259,10 +302,8 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
                           <CalendarCheck2 className="w-3.5 h-3.5" />
                           <span>Calibrar</span>
                         </button>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
-                    </td>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -272,7 +313,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
       </div>
 
       {/* Quick Calibration Modal */}
-      {calibratingItem && (
+      {canEdit && calibratingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">

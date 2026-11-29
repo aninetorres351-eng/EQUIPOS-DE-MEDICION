@@ -15,6 +15,7 @@ import {
   base64ToPdfBlob,
   fetchCertificateBase64FromFirestore,
   formatBytes,
+  resolveCertificateId,
 } from '../utils/certificateStorage';
 
 interface PdfPreviewModalProps {
@@ -33,9 +34,12 @@ export function getEquipmentCertificates(
     return item.certificadosHistorial;
   }
   if (item.certificadoPdfUrl) {
+    const resolvedId = item.certificadoPdfUrl.startsWith('firestore:')
+      ? item.certificadoPdfUrl.slice('firestore:'.length).trim() || 'legacy-cert'
+      : 'legacy-cert';
     return [
       {
-        id: 'legacy-cert',
+        id: resolvedId,
         fileName: item.certificadoPdfNombre || 'Certificado.pdf',
         url: item.certificadoPdfUrl,
         storagePath: '',
@@ -85,7 +89,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   );
 
   const equipmentId = equipment?.id || '';
-  const activeCertId = activeCert?.id || '';
+  const activeCertId = activeCert ? resolveCertificateId(activeCert) : '';
   const activeCertUrl = activeCert?.url || '';
   const activeCertBase64 = activeCert?.base64Data || '';
 

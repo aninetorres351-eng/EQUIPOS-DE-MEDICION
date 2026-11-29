@@ -555,19 +555,13 @@ export function subscribeToWorkspace(
 }
 
 export function subscribeToEquipment(
-  userEmail: string,
-  isAdmin: boolean,
+  _userEmail: string,
+  _isAdmin: boolean,
   onUpdate: (items: EquipmentItem[]) => void
 ): Unsubscribe {
   const path = `workspaces/${WORKSPACE_ID}/equipment`;
   const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'equipment');
-  const q = isAdmin
-    ? query(colRef, where('workspaceId', '==', WORKSPACE_ID))
-    : query(
-        colRef,
-        where('workspaceId', '==', WORKSPACE_ID),
-        where('allowedEmails', 'array-contains', normalizeEmail(userEmail))
-      );
+  const q = query(colRef, where('workspaceId', '==', WORKSPACE_ID));
 
   return onSnapshot(
     q,
@@ -578,13 +572,16 @@ export function subscribeToEquipment(
           ? (data.certificadosHistorial as EquipmentCertificate[])
           : [];
         const fallbackUrl = String(data.certificadoPdfUrl || '');
+        const fallbackId = fallbackUrl.startsWith('firestore:')
+          ? fallbackUrl.slice('firestore:'.length).trim() || `legacy-${d.id}`
+          : `legacy-${d.id}`;
         const certificadosHistorial: EquipmentCertificate[] =
           rawHist.length > 0
             ? rawHist
             : fallbackUrl
               ? [
                   {
-                    id: `legacy-${d.id}`,
+                    id: fallbackId,
                     fileName: String(
                       data.certificadoPdfNombre || 'certificado.pdf'
                     ),
@@ -648,19 +645,13 @@ export function subscribeToEquipment(
 }
 
 export function subscribeToPersonnel(
-  userEmail: string,
-  isAdmin: boolean,
+  _userEmail: string,
+  _isAdmin: boolean,
   onUpdate: (personnel: PersonnelMember[]) => void
 ): Unsubscribe {
   const path = `workspaces/${WORKSPACE_ID}/personnel`;
   const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'personnel');
-  const q = isAdmin
-    ? query(colRef, where('workspaceId', '==', WORKSPACE_ID))
-    : query(
-        colRef,
-        where('workspaceId', '==', WORKSPACE_ID),
-        where('allowedEmails', 'array-contains', normalizeEmail(userEmail))
-      );
+  const q = query(colRef, where('workspaceId', '==', WORKSPACE_ID));
 
   return onSnapshot(
     q,
@@ -725,19 +716,13 @@ const VALID_AUDIT_ACTIONS: AuditAction[] = [
 ];
 
 export function subscribeToAuditLogs(
-  userEmail: string,
-  isAdmin: boolean,
+  _userEmail: string,
+  _isAdmin: boolean,
   onUpdate: (logs: AuditLogEntry[]) => void
 ): Unsubscribe {
   const path = `workspaces/${WORKSPACE_ID}/auditLogs`;
   const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'auditLogs');
-  const q = isAdmin
-    ? query(colRef, where('workspaceId', '==', WORKSPACE_ID))
-    : query(
-        colRef,
-        where('workspaceId', '==', WORKSPACE_ID),
-        where('allowedEmails', 'array-contains', normalizeEmail(userEmail))
-      );
+  const q = query(colRef, where('workspaceId', '==', WORKSPACE_ID));
 
   return onSnapshot(
     q,

@@ -11,12 +11,14 @@ import { LocationField } from './LocationField';
 
 interface LogisticsViewProps {
   items: EquipmentItem[];
+  canEdit?: boolean;
   onUpdateItem: (item: EquipmentItem) => void;
   onSelectItem: (item: EquipmentItem) => void;
 }
 
 export const LogisticsView: React.FC<LogisticsViewProps> = ({
   items,
+  canEdit = true,
   onUpdateItem,
   onSelectItem,
 }) => {
@@ -38,6 +40,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
 
   const openMoveModal = (item: EquipmentItem, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!canEdit) return;
     const today = new Date().toISOString().slice(0, 10);
     const defaultType = isWarehouseLocation(item.ubicacionActual)
       ? 'ENVIO'
@@ -117,7 +120,9 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                 <th className="px-3 py-2.5">GR de Recepción</th>
                 <th className="px-3 py-2.5 text-right">Fecha Recepción</th>
                 <th className="px-3 py-2.5">Estado Operativo (2)</th>
-                <th className="px-3 py-2.5 text-right">Movimiento</th>
+                {canEdit && (
+                  <th className="px-3 py-2.5 text-right">Movimiento</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -165,16 +170,18 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                   <td className="px-3 py-2 text-xs text-slate-700 whitespace-nowrap">
                     {item.estadoActual2 || '—'}
                   </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={(e) => openMoveModal(item, e)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded transition-colors"
-                    >
-                      <ArrowLeftRight className="w-3.5 h-3.5" />
-                      <span>Registrar Guía</span>
-                    </button>
-                  </td>
+                  {canEdit && (
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={(e) => openMoveModal(item, e)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded transition-colors"
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>Registrar Guía</span>
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -183,7 +190,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
       </div>
 
       {/* Movement Modal */}
-      {movingItem && (
+      {canEdit && movingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">

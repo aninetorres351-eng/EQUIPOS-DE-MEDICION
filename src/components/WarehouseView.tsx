@@ -18,6 +18,7 @@ import { exportWarehouseReportExcel } from '../utils/excelExport';
 
 interface WarehouseViewProps {
   items: EquipmentItem[];
+  canEdit?: boolean;
   onSelectItem: (item: EquipmentItem) => void;
   onRequestAssign: (item: EquipmentItem) => void;
   onReturnToWarehouse: (item: EquipmentItem) => void;
@@ -25,6 +26,7 @@ interface WarehouseViewProps {
 
 export const WarehouseView: React.FC<WarehouseViewProps> = ({
   items,
+  canEdit = true,
   onSelectItem,
   onRequestAssign,
   onReturnToWarehouse,
@@ -265,7 +267,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                        {group.availableItems.length > 0 ? (
+                        {canEdit && group.availableItems.length > 0 ? (
                           <button
                             type="button"
                             onClick={() =>
@@ -279,7 +281,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => onSelectItem(group.items[0])}
+                            onClick={() =>
+                              onSelectItem(
+                                group.availableItems[0] || group.items[0]
+                              )
+                            }
                             className="text-xs text-slate-500 hover:text-slate-900 font-medium"
                           >
                             Ver detalle
@@ -325,7 +331,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                       </th>
                       <th className="px-3 py-2.5">Código SICAL</th>
                       <th className="px-3 py-2.5">Equipo Asignado</th>
-                      <th className="px-3 py-2.5 text-right">Acción</th>
+                      {canEdit && (
+                        <th className="px-3 py-2.5 text-right">Acción</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -354,19 +362,21 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         <td className="px-3 py-2 text-slate-900 truncate max-w-[240px]">
                           {item.descripcion}
                         </td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onReturnToWarehouse(item);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded transition-colors"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Devolver a Almacén</span>
-                          </button>
-                        </td>
+                        {canEdit && (
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onReturnToWarehouse(item);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded transition-colors"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Devolver a Almacén</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -399,16 +409,18 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                       {item.descripcion}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRequestAssign(item);
-                    }}
-                    className="px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded shrink-0"
-                  >
-                    Asignar
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRequestAssign(item);
+                      }}
+                      className="px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded shrink-0"
+                    >
+                      Asignar
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

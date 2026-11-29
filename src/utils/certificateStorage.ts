@@ -225,6 +225,14 @@ export async function saveCertificateBase64ToFirestore(params: {
   };
 }
 
+export function resolveCertificateId(cert: EquipmentCertificate): string {
+  if (cert.url && cert.url.startsWith('firestore:')) {
+    const extracted = cert.url.slice('firestore:'.length).trim();
+    if (extracted) return extracted;
+  }
+  return cert.id;
+}
+
 export async function fetchCertificateBase64FromFirestore(
   equipmentId: string,
   certId: string
@@ -309,6 +317,57 @@ export function base64ToPdfBlob(base64Data: string): Blob {
 export function base64ToPdfBlobUrl(base64Data: string): string {
   const blob = base64ToPdfBlob(base64Data);
   return URL.createObjectURL(blob);
+}
+
+export async function downloadCertificatePdf(
+  equipmentId: string,
+  cert: EquipmentCertificate
+): Promise<void> {
+  const fileName = cert.fileName || 'certificado_calibracion.pdf';
+  const triggerBlobDownload = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 10_000);
+  };
+
+  if (cert.base64Data) {
+    triggerBlobDownload(base64ToPdfBlob(cert.base64Data));
+    return;
+  }
+
+  if (cert.url && cert.url.startsWith('data:')) {
+    triggerBlobDownload(base64ToPdfBlob(cert.url));
+    return;
+  }
+
+  if (
+    cert.url &&
+    (cert.url.startsWith('http://') || cert.url.startsWith('https://'))
+  ) {
+    const link = document.createElement('a');
+    link.href = cert.url;
+    link.download = fileName;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    return;
+  }
+
+  const effectiveCertId = resolveCertificateId(cert);
+  const base64 = await fetchCertificateBase64FromFirestore(
+    equipmentId,
+    effectiveCertId
+  );
+  triggerBlobDownload(base64ToPdfBlob(base64));
 }
 
 export async function deleteCertificateFromFirestore(
