@@ -105,6 +105,9 @@ export interface AuditLogEntry {
   equipmentId: string;
   codigoSical: string;
   equipmentDescription: string;
+  equipmentSerie?: string;
+  custodianName?: string;
+  custodianDni?: string;
   details: string;
   timestampIso: string;
 }

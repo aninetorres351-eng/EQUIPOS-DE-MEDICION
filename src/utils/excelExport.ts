@@ -5,6 +5,7 @@ import {
   PersonnelMember,
 } from '../types/equipment';
 import {
+  buildEquipmentLookupMaps,
   calculateDG,
   dniMatches,
   formatDateDisplay,
@@ -12,6 +13,7 @@ import {
   getLocationOptions,
   getStockSummaryByEquipment,
   isWarehouseLocation,
+  resolveAuditLogDisplay,
 } from './equipmentHelpers';
 
 const COLORS = {
@@ -1231,21 +1233,26 @@ export async function exportPersonnelExcel(
  */
 export async function exportAuditLogsExcel(
   logs: AuditLogEntry[],
-  scopeLabel = 'Todos los movimientos'
+  scopeLabel = 'Todos los movimientos',
+  equipment: EquipmentItem[] = []
 ): Promise<void> {
   const { dateIso, display } = getTimestampStrings();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Control de Equipos y Calibración';
   workbook.created = new Date();
 
+  const { byId, bySical } = buildEquipmentLookupMaps(equipment);
+
   const ws = workbook.addWorksheet('Historial de Movimientos');
   const headers = [
     'FECHA Y HORA',
     'USUARIO',
     'CORREO',
-    'ACCIÓN REALIZADA',
+    'ACCIÓN',
     'CÓDIGO SICAL',
-    'EQUIPO / DESCRIPCIÓN',
+    'N° DE SERIE',
+    'DESCRIPCIÓN DEL EQUIPO',
+    'QUIÉN LO DEVUELVE / ASIGNADO A',
     'DETALLE DEL CAMBIO',
   ];
 
@@ -1270,13 +1277,17 @@ export async function exportAuditLogsExcel(
           second: '2-digit',
         });
 
+    const resolved = resolveAuditLogDisplay(log, byId, bySical);
+
     const row = ws.addRow([
       formattedDate,
       log.actorName,
       log.actorEmail,
       log.action,
-      log.codigoSical,
-      log.equipmentDescription,
+      resolved.codigoSical,
+      resolved.serie,
+      resolved.descripcion,
+      resolved.custodianDisplay,
       log.details,
     ]);
     row.height = 24;
@@ -1321,8 +1332,10 @@ export async function exportAuditLogsExcel(
   };
   autoFitColumns(ws, headerRowIdx, 14, 52);
   ws.getColumn(1).width = 22;
-  ws.getColumn(6).width = 36;
-  ws.getColumn(7).width = 58;
+  ws.getColumn(6).width = 20;
+  ws.getColumn(7).width = 36;
+  ws.getColumn(8).width = 32;
+  ws.getColumn(9).width = 56;
 
   await downloadWorkbook(workbook, `historial_movimientos_${dateIso}.xlsx`);
 }

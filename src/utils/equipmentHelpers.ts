@@ -1,4 +1,5 @@
 import {
+  AuditLogEntry,
   EquipmentItem,
   EstadoActual,
   FrecuenciaCalibracion,
@@ -906,3 +907,197 @@ export function exportAssignedReportToCSV(
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+export interface ResolvedAuditLogDisplay {
+  codigoSical: string;
+  serie: string;
+  descripcion: string;
+  custodianName: string;
+  custodianDni: string;
+  custodianDisplay: string;
+}
+
+function cleanAuditField(val?: string | null): string {
+  const s = (val || '').trim();
+  if (!s || s === '—' || s.toLowerCase() === 'custodio anterior') {
+    return '';
+  }
+  return s;
+}
+
+function extractSerieFromDetails(details: string): string {
+  // Match diff edit: Serie: "OLD" → "NEW"
+  const diffMatch = details.match(
+    /Serie:\s*"([^"]*)"\s*(?:→|->)\s*"([^"]*)"/i
+  );
+  if (diffMatch) {
+    const nextVal = cleanAuditField(diffMatch[2]);
+    if (nextVal) return nextVal;
+    const prevVal = cleanAuditField(diffMatch[1]);
+    if (prevVal) return prevVal;
+  }
+
+  // Match creation / deletion: · Serie: XYZ ·
+  const directMatch = details.match(/Serie:\s*([^·|]+)/i);
+  if (directMatch) {
+    const val = cleanAuditField(directMatch[1]);
+    if (val) return val;
+  }
+
+  return '';
+}
+
+function extractReturnCustodianFromDetails(details: string): {
+  name: string;
+  dni: string;
+} {
+  // Standard return log: "Devuelto al almacén desde NOMBRE (DNI: 12345678, Área: ...)"
+  const stdMatch = details.match(
+    /Devuelto al almac[eé]n desde\s+(.+?)\s*\(DNI:\s*([^,)]+)/i
+  );
+  if (stdMatch) {
+    return {
+      name: cleanAuditField(stdMatch[1]),
+      dni: cleanAuditField(stdMatch[2]),
+    };
+  }
+
+  // Fallback return text without DNI parens
+  const simpleMatch = details.match(
+    /Devuelto al almac[eé]n desde\s+([^·|(]+)/i
+  );
+  if (simpleMatch) {
+    return {
+      name: cleanAuditField(simpleMatch[1]),
+      dni: '',
+    };
+  }
+
+  // Inline edit clearing assignee: Responsable: "NOMBRE" → "—" | DNI: "12345678" → "—"
+  const respDiff = details.match(
+    /Responsable:\s*"([^"]*)"\s*(?:→|->)\s*"([^"]*)"/i
+  );
+  const dniDiff = details.match(/DNI:\s*"([^"]*)"\s*(?:→|->)\s*"([^"]*)"/i);
+  return {
+    name: respDiff ? cleanAuditField(respDiff[1]) : '',
+    dni: dniDiff ? cleanAuditField(dniDiff[1]) : '',
+  };
+}
+
+function extractAssignCustodianFromDetails(details: string): {
+  name: string;
+  dni: string;
+} {
+  // Standard assign log: "Asignado a NOMBRE (DNI: 12345678, Cargo: ...)"
+  const stdMatch = details.match(
+    /Asignado a\s+(.+?)\s*\(DNI:\s*([^,)]+)/i
+  );
+  if (stdMatch) {
+    return {
+      name: cleanAuditField(stdMatch[1]),
+      dni: cleanAuditField(stdMatch[2]),
+    };
+  }
+
+  // Inline edit setting/changing assignee: Responsable: "—" → "NOMBRE" | DNI: "—" → "12345678"
+  const respDiff = details.match(
+    /Responsable:\s*"([^"]*)"\s*(?:→|->)\s*"([^"]*)"/i
+  );
+  const dniDiff = details.match(/DNI:\s*"([^"]*)"\s*(?:→|->)\s*"([^"]*)"/i);
+  return {
+    name: respDiff ? cleanAuditField(respDiff[2]) : '',
+    dni: dniDiff ? cleanAuditField(dniDiff[2]) : '',
+  };
+}
+
+export function buildEquipmentLookupMaps(equipment: EquipmentItem[]): {
+  byId: Map<string, EquipmentItem>;
+  bySical: Map<string, EquipmentItem>;
+} {
+  const byId = new Map<string, EquipmentItem>();
+  const bySical = new Map<string, EquipmentItem>();
+  equipment.forEach((eq) => {
+    if (eq.id) byId.set(eq.id, eq);
+    const sical = (eq.codigoSical || '').trim().toUpperCase();
+    if (sical && sical !== 'SIN CÓDIGO' && !bySical.has(sical)) {
+      bySical.set(sical, eq);
+    }
+  });
+  return { byId, bySical };
+}
+
+export function resolveAuditLogDisplay(
+  log: AuditLogEntry,
+  byId: Map<string, EquipmentItem>,
+  bySical: Map<string, EquipmentItem>
+): ResolvedAuditLogDisplay {
+  const sicalRaw = (log.codigoSical || '').trim();
+  const sicalKey = sicalRaw.toUpperCase();
+  const isBulkCode =
+    !sicalKey ||
+    sicalKey === 'SIN CÓDIGO' ||
+    sicalKey === 'CARGA MASIVA' ||
+    sicalKey === 'VACIAMIENTO' ||
+    sicalKey === 'DATOS EJEMPLO';
+
+  const matched =
+    (log.equipmentId ? byId.get(log.equipmentId) : undefined) ||
+    (!isBulkCode ? bySical.get(sicalKey) : undefined);
+
+  const codigoSical = sicalRaw || matched?.codigoSical?.trim() || '—';
+
+  const serie =
+    cleanAuditField(log.equipmentSerie) ||
+    cleanAuditField(matched?.serie) ||
+    extractSerieFromDetails(log.details) ||
+    '—';
+
+  const descripcion =
+    cleanAuditField(log.equipmentDescription) ||
+    cleanAuditField(matched?.descripcion) ||
+    '—';
+
+  let custodianName = '';
+  let custodianDni = '';
+
+  if (log.action === 'DEVOLUCION') {
+    const parsed = extractReturnCustodianFromDetails(log.details);
+    custodianName = cleanAuditField(log.custodianName) || parsed.name;
+    custodianDni = cleanAuditField(log.custodianDni) || parsed.dni;
+  } else if (log.action === 'ASIGNACION') {
+    const parsed = extractAssignCustodianFromDetails(log.details);
+    custodianName =
+      cleanAuditField(log.custodianName) ||
+      parsed.name ||
+      cleanAuditField(matched?.nombreApellido);
+    custodianDni =
+      cleanAuditField(log.custodianDni) ||
+      parsed.dni ||
+      cleanAuditField(matched?.dni);
+  } else {
+    custodianName =
+      cleanAuditField(matched?.nombreApellido) ||
+      cleanAuditField(log.custodianName);
+    custodianDni =
+      cleanAuditField(matched?.dni) || cleanAuditField(log.custodianDni);
+  }
+
+  let custodianDisplay = '—';
+  if (custodianName && custodianDni) {
+    custodianDisplay = `${custodianName} (DNI: ${custodianDni})`;
+  } else if (custodianName) {
+    custodianDisplay = custodianName;
+  } else if (custodianDni) {
+    custodianDisplay = `DNI: ${custodianDni}`;
+  }
+
+  return {
+    codigoSical,
+    serie,
+    descripcion,
+    custodianName,
+    custodianDni,
+    custodianDisplay,
+  };
+}
+

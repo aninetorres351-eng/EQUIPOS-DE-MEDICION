@@ -7,6 +7,7 @@ import {
   DocumentSnapshot,
   getDoc,
   getDocFromServer,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -758,6 +759,9 @@ export function subscribeToAuditLogs(
           equipmentId: String(data.equipmentId || ''),
           codigoSical: String(data.codigoSical || ''),
           equipmentDescription: String(data.equipmentDescription || ''),
+          equipmentSerie: String(data.equipmentSerie || ''),
+          custodianName: String(data.custodianName || ''),
+          custodianDni: String(data.custodianDni || ''),
           details: String(data.details || ''),
           timestampIso: String(data.timestampIso || ''),
         };
@@ -777,6 +781,9 @@ export async function logEquipmentAuditEvent(params: {
   equipmentId: string;
   codigoSical: string;
   equipmentDescription: string;
+  equipmentSerie?: string;
+  custodianName?: string;
+  custodianDni?: string;
   details: string;
   allowedEmails: string[];
 }): Promise<void> {
@@ -814,6 +821,12 @@ export async function logEquipmentAuditEvent(params: {
         params.equipmentDescription,
         BLUEPRINT_MAX.descripcion
       ),
+      equipmentSerie: clampStr(params.equipmentSerie || '', BLUEPRINT_MAX.serie),
+      custodianName: clampStr(
+        params.custodianName || '',
+        BLUEPRINT_MAX.nombreApellido
+      ),
+      custodianDni: clampStr(params.custodianDni || '', BLUEPRINT_MAX.dni),
       details: cleanDetails,
       timestampIso,
       createdAt: serverTimestamp(),
@@ -1343,6 +1356,56 @@ export async function clearWorkspaceDataInFirestore(
     `workspaces/${WORKSPACE_ID}`,
     OperationType.DELETE
   );
+}
+
+export async function clearAuditLogsInFirestore(
+  knownLogIds: string[] = []
+): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/auditLogs`;
+  const currentEmail = auth.currentUser?.email
+    ? normalizeEmail(auth.currentUser.email)
+    : '';
+  if (currentEmail !== BOOTSTRAP_ADMIN_EMAIL) {
+    handleFirestoreError(
+      new Error(
+        'Acción restringida: solo aninetorres351@gmail.com puede limpiar el historial de movimientos.'
+      ),
+      OperationType.DELETE,
+      path
+    );
+  }
+
+  const refsById = new Map<string, DocumentReference>();
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'auditLogs');
+  try {
+    const snap = await getDocs(
+      query(colRef, where('workspaceId', '==', WORKSPACE_ID))
+    );
+    snap.docs.forEach((d) => {
+      refsById.set(d.id, d.ref);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+
+  knownLogIds.forEach((id) => {
+    const safeId = sanitizeDocId(id, 'log');
+    if (!refsById.has(safeId)) {
+      refsById.set(
+        safeId,
+        doc(db, 'workspaces', WORKSPACE_ID, 'auditLogs', safeId)
+      );
+    }
+  });
+
+  if (refsById.size === 0) return;
+
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  refsById.forEach((ref) => {
+    ops.push((b) => b.delete(ref));
+  });
+
+  await commitInChunks(ops, path, OperationType.DELETE);
 }
 
 async function syncAllowedEmailsAcrossWorkspace(

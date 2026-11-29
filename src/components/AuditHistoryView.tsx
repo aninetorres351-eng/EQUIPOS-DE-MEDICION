@@ -1,15 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   FileSpreadsheet,
   History,
+  Loader2,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
-import { AuditAction, AuditLogEntry } from '../types/equipment';
+import { AuditAction, AuditLogEntry, EquipmentItem } from '../types/equipment';
+import {
+  buildEquipmentLookupMaps,
+  resolveAuditLogDisplay,
+} from '../utils/equipmentHelpers';
 import { exportAuditLogsExcel } from '../utils/excelExport';
 
 interface AuditHistoryViewProps {
   logs: AuditLogEntry[];
+  equipment: EquipmentItem[];
+  userEmail?: string | null;
+  onClearHistory?: () => Promise<void>;
 }
 
 const ACTION_LABELS: Record<AuditAction, string> = {
@@ -45,11 +55,40 @@ function formatExactDateTime(iso: string): string {
   });
 }
 
-export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
+export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({
+  logs,
+  equipment,
+  userEmail,
+  onClearHistory,
+}) => {
   const [search, setSearch] = useState('');
   const [userFilter, setUserFilter] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('');
   const [exporting, setExporting] = useState(false);
+  const [showConfirmClear, setShowConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  const canClearHistory =
+    userEmail?.toLowerCase() === 'aninetorres351@gmail.com' &&
+    Boolean(onClearHistory);
+
+  const equipmentLookups = useMemo(
+    () => buildEquipmentLookupMaps(equipment),
+    [equipment]
+  );
+
+  const enrichedLogs = useMemo(
+    () =>
+      logs.map((log) => ({
+        log,
+        resolved: resolveAuditLogDisplay(
+          log,
+          equipmentLookups.byId,
+          equipmentLookups.bySical
+        ),
+      })),
+    [logs, equipmentLookups]
+  );
 
   const uniqueUsers = useMemo(() => {
     const map = new Map<string, string>();
@@ -64,9 +103,9 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
       .sort((a, b) => a.name.localeCompare(b.name, 'es'));
   }, [logs]);
 
-  const filteredLogs = useMemo(() => {
+  const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return logs.filter((log) => {
+    return enrichedLogs.filter(({ log, resolved }) => {
       if (userFilter && log.actorEmail.toLowerCase() !== userFilter) {
         return false;
       }
@@ -75,8 +114,12 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
       }
       if (q) {
         const haystack = [
-          log.codigoSical,
-          log.equipmentDescription,
+          resolved.codigoSical,
+          resolved.serie,
+          resolved.descripcion,
+          resolved.custodianName,
+          resolved.custodianDni,
+          resolved.custodianDisplay,
           log.actorName,
           log.actorEmail,
           log.details,
@@ -88,7 +131,7 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
       }
       return true;
     });
-  }, [logs, search, userFilter, actionFilter]);
+  }, [enrichedLogs, search, userFilter, actionFilter]);
 
   const stats = useMemo(() => {
     const creaciones = logs.filter((l) => l.action === 'CREACION').length;
@@ -115,9 +158,24 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
       if (search) scopeParts.push(`Búsqueda: "${search}"`);
       const scopeLabel =
         scopeParts.length > 0 ? scopeParts.join(' · ') : 'Todos los movimientos';
-      await exportAuditLogsExcel(filteredLogs, scopeLabel);
+      await exportAuditLogsExcel(
+        filteredEntries.map((entry) => entry.log),
+        scopeLabel,
+        equipment
+      );
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleConfirmClear = async () => {
+    if (!canClearHistory || !onClearHistory) return;
+    setClearing(true);
+    try {
+      await onClearHistory();
+      setShowConfirmClear(false);
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -140,19 +198,33 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={filteredLogs.length === 0 || exporting}
-            onClick={() => void handleExport()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-md hover:bg-emerald-800 disabled:opacity-45 transition-colors shrink-0"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>
-              {exporting
-                ? 'Exportando...'
-                : `Exportar Excel (${filteredLogs.length})`}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {canClearHistory && (
+              <button
+                type="button"
+                disabled={logs.length === 0 || clearing}
+                onClick={() => setShowConfirmClear(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>{clearing ? 'Limpiando...' : 'Limpiar historial'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={filteredEntries.length === 0 || exporting}
+              onClick={() => void handleExport()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-emerald-700 text-white rounded-md hover:bg-emerald-800 disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>
+                {exporting
+                  ? 'Exportando...'
+                  : `Exportar Excel (${filteredEntries.length})`}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Summary Metrics */}
@@ -192,7 +264,7 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por código SICAL, equipo, usuario o detalle..."
+            placeholder="Buscar por código SICAL, N° de serie, equipo, responsable, usuario o detalle..."
             className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
           />
         </div>
@@ -243,14 +315,14 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
         )}
 
         <span className="text-xs text-slate-500 ml-auto tabular-nums">
-          Mostrando <strong className="text-slate-900">{filteredLogs.length}</strong>{' '}
+          Mostrando <strong className="text-slate-900">{filteredEntries.length}</strong>{' '}
           movimiento(s)
         </span>
       </div>
 
       {/* Audit Log Table */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        {filteredLogs.length === 0 ? (
+        {filteredEntries.length === 0 ? (
           <div className="px-6 py-12 text-center space-y-1.5">
             <History className="w-7 h-7 text-slate-300 mx-auto" />
             <div className="text-sm font-medium text-slate-700">
@@ -274,13 +346,24 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
                   <th className="py-2.5 px-4 whitespace-nowrap">Usuario</th>
                   <th className="py-2.5 px-4 whitespace-nowrap">Acción</th>
                   <th className="py-2.5 px-4 whitespace-nowrap">
-                    Código SICAL / Equipo
+                    Código SICAL
                   </th>
-                  <th className="py-2.5 px-4">Detalle del Cambio</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">
+                    N° de Serie
+                  </th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">
+                    Descripción del Equipo
+                  </th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">
+                    Quién lo Devuelve / Asignado a
+                  </th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">
+                    Detalle del Cambio
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredLogs.map((log) => (
+                {filteredEntries.map(({ log, resolved }) => (
                   <tr
                     key={log.id}
                     className="hover:bg-slate-50/80 transition-colors align-top"
@@ -305,14 +388,45 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
                         {ACTION_LABELS[log.action]}
                       </span>
                     </td>
-                    <td className="py-3 px-4 min-w-[200px]">
-                      <div className="font-mono font-semibold text-slate-900">
-                        {log.codigoSical || '—'}
+                    <td className="py-3 px-4 whitespace-nowrap font-mono font-semibold text-slate-900">
+                      {resolved.codigoSical}
+                    </td>
+                    <td
+                      className={`py-3 px-4 whitespace-nowrap font-mono text-[11px] ${
+                        resolved.serie === '—'
+                          ? 'text-slate-400'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      {resolved.serie}
+                    </td>
+                    <td className="py-3 px-4 min-w-[200px] max-w-[260px]">
+                      <div
+                        className={
+                          resolved.descripcion === '—'
+                            ? 'text-slate-400'
+                            : 'font-medium text-slate-800 leading-snug'
+                        }
+                      >
+                        {resolved.descripcion}
                       </div>
-                      {log.equipmentDescription && (
-                        <div className="text-[11px] text-slate-500 line-clamp-2 max-w-[260px]">
-                          {log.equipmentDescription}
+                    </td>
+                    <td className="py-3 px-4 min-w-[190px]">
+                      {resolved.custodianName || resolved.custodianDni ? (
+                        <div>
+                          {resolved.custodianName && (
+                            <div className="font-medium text-slate-900 leading-snug">
+                              {resolved.custodianName}
+                            </div>
+                          )}
+                          {resolved.custodianDni && (
+                            <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                              DNI: {resolved.custodianDni}
+                            </div>
+                          )}
                         </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-slate-700 leading-relaxed min-w-[260px]">
@@ -325,6 +439,77 @@ export const AuditHistoryView: React.FC<AuditHistoryViewProps> = ({ logs }) => {
           </div>
         )}
       </div>
+
+      {/* Confirm Clear Movement History Modal (Restricted to aninetorres351@gmail.com) */}
+      {canClearHistory && showConfirmClear && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-clear-history-title"
+        >
+          <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-red-700">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <h3
+                  id="confirm-clear-history-title"
+                  className="text-sm font-semibold text-slate-900"
+                >
+                  Limpiar historial de movimientos
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={clearing}
+                aria-label="Cerrar"
+                onClick={() => setShowConfirmClear(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded disabled:opacity-45"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3">
+              <p className="text-xs text-slate-700 leading-relaxed">
+                ¿Estás seguro de que deseas borrar todo el historial de
+                movimientos? Tus equipos y certificados permanecerán intactos, y
+                el historial iniciará en cero a partir de ahora.
+              </p>
+              <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-slate-600">Movimientos a eliminar:</span>
+                <strong className="text-slate-900 tabular-nums">
+                  {logs.length} registro(s)
+                </strong>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => setShowConfirmClear(false)}
+                className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100 disabled:opacity-45 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => void handleConfirmClear()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-50 transition-colors"
+              >
+                {clearing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>{clearing ? 'Borrando...' : 'Limpiar historial'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

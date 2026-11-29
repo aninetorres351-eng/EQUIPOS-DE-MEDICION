@@ -75,6 +75,7 @@ import {
   batchImportPersonnelToFirestore,
   BOOTSTRAP_ADMIN_EMAIL,
   classifyEquipmentChange,
+  clearAuditLogsInFirestore,
   clearWorkspaceDataInFirestore,
   deleteEquipmentFromFirestore,
   deletePersonnelFromFirestore,
@@ -685,6 +686,9 @@ export default function App() {
     equipmentId: string;
     codigoSical: string;
     equipmentDescription: string;
+    equipmentSerie?: string;
+    custodianName?: string;
+    custodianDni?: string;
     details: string;
   }) => {
     if (!user) return;
@@ -696,6 +700,9 @@ export default function App() {
       equipmentId: params.equipmentId,
       codigoSical: params.codigoSical,
       equipmentDescription: params.equipmentDescription,
+      equipmentSerie: params.equipmentSerie,
+      custodianName: params.custodianName,
+      custodianDni: params.custodianDni,
       details: params.details,
       allowedEmails,
     }).catch((err) => {
@@ -767,6 +774,9 @@ export default function App() {
         equipmentId: saved.id,
         codigoSical: saved.codigoSical,
         equipmentDescription: saved.descripcion,
+        equipmentSerie: saved.serie,
+        custodianName: saved.nombreApellido,
+        custodianDni: saved.dni,
         details: `Nuevo equipo registrado (Ítem #${saved.indice}) · Serie: ${
           saved.serie || '—'
         } · Ubicación: ${saved.ubicacionActual} · Estado: ${saved.estadoActual}`,
@@ -779,6 +789,13 @@ export default function App() {
           equipmentId: saved.id,
           codigoSical: saved.codigoSical,
           equipmentDescription: saved.descripcion,
+          equipmentSerie: saved.serie,
+          custodianName:
+            change.action === 'DEVOLUCION'
+              ? prev.nombreApellido
+              : saved.nombreApellido,
+          custodianDni:
+            change.action === 'DEVOLUCION' ? prev.dni : saved.dni,
           details: change.details,
         });
       }
@@ -801,6 +818,13 @@ export default function App() {
           equipmentId: updated.id,
           codigoSical: updated.codigoSical,
           equipmentDescription: updated.descripcion,
+          equipmentSerie: updated.serie,
+          custodianName:
+            change.action === 'DEVOLUCION'
+              ? prev.nombreApellido
+              : updated.nombreApellido,
+          custodianDni:
+            change.action === 'DEVOLUCION' ? prev.dni : updated.dni,
           details: change.details,
         });
       }
@@ -828,6 +852,9 @@ export default function App() {
           equipmentId: updated.id,
           codigoSical: updated.codigoSical,
           equipmentDescription: updated.descripcion,
+          equipmentSerie: updated.serie,
+          custodianName: updated.nombreApellido,
+          custodianDni: updated.dni,
           details: change.details,
         });
       }
@@ -853,6 +880,9 @@ export default function App() {
         equipmentId: target.id,
         codigoSical: target.codigoSical,
         equipmentDescription: target.descripcion,
+        equipmentSerie: target.serie,
+        custodianName: target.nombreApellido,
+        custodianDni: target.dni,
         details: `Equipo eliminado del inventario · Serie: ${
           target.serie || '—'
         } · Última ubicación: ${target.ubicacionActual}`,
@@ -887,6 +917,9 @@ export default function App() {
       equipmentId: copy.id,
       codigoSical: copy.codigoSical,
       equipmentDescription: copy.descripcion,
+      equipmentSerie: copy.serie,
+      custodianName: copy.nombreApellido,
+      custodianDni: copy.dni,
       details: `Equipo duplicado desde ${
         source.codigoSical || source.descripcion
       } (nuevo ítem #${copy.indice})`,
@@ -960,6 +993,14 @@ export default function App() {
         details: `Se vaciaron ${equipmentCount} equipo(s) del inventario en la nube.`,
       });
     }
+  };
+
+  const handleClearAuditHistory = async () => {
+    if (user?.email?.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL) return;
+    await runCloudWrite(
+      'limpiar el historial de movimientos',
+      clearAuditLogsInFirestore(auditLogs.map((l) => l.id))
+    );
   };
 
   const handleLoadSampleData = async () => {
@@ -1074,6 +1115,9 @@ export default function App() {
       equipmentId: updated.id,
       codigoSical: updated.codigoSical,
       equipmentDescription: updated.descripcion,
+      equipmentSerie: updated.serie,
+      custodianName: assignee.nombreApellido,
+      custodianDni: assignee.dni,
       details: `Asignado a ${assignee.nombreApellido || '—'} (DNI: ${
         assignee.dni || '—'
       }, Cargo: ${assignee.cargo || '—'}, Área: ${
@@ -1104,6 +1148,9 @@ export default function App() {
       equipmentId: item.id,
       codigoSical: item.codigoSical,
       equipmentDescription: item.descripcion,
+      equipmentSerie: item.serie,
+      custodianName: item.nombreApellido,
+      custodianDni: item.dni,
       details: `Devuelto al almacén desde ${
         item.nombreApellido || 'custodio anterior'
       } (DNI: ${item.dni || '—'}, Área: ${item.area || '—'})`,
@@ -1540,7 +1587,14 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'historial' && <AuditHistoryView logs={auditLogs} />}
+          {activeTab === 'historial' && (
+            <AuditHistoryView
+              logs={auditLogs}
+              equipment={items}
+              userEmail={user.email}
+              onClearHistory={handleClearAuditHistory}
+            />
+          )}
         </main>
       </div>
 

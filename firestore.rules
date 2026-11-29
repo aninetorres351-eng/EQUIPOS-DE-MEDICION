@@ -261,6 +261,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'workspaceId', 'allowedEmails', 'actorUid', 'actorEmail', 'actorName',
           'action', 'equipmentId', 'codigoSical', 'equipmentDescription',
+          'equipmentSerie', 'custodianName', 'custodianDni',
           'details', 'timestampIso', 'createdAt'
         ])
         && isValidId(data.workspaceId)
@@ -272,6 +273,9 @@ service cloud.firestore {
         && data.equipmentId is string && data.equipmentId.size() <= 128
         && data.codigoSical is string && data.codigoSical.size() <= 120
         && data.equipmentDescription is string && data.equipmentDescription.size() <= 300
+        && (!('equipmentSerie' in data) || (data.equipmentSerie is string && data.equipmentSerie.size() <= 120))
+        && (!('custodianName' in data) || (data.custodianName is string && data.custodianName.size() <= 200))
+        && (!('custodianDni' in data) || (data.custodianDni is string && data.custodianDni.size() <= 30))
         && data.details is string && data.details.size() >= 1 && data.details.size() <= 1000
         && data.timestampIso is string && data.timestampIso.size() >= 1 && data.timestampIso.size() <= 40
         && data.createdAt is timestamp;
@@ -692,7 +696,7 @@ service cloud.firestore {
           && isWorkspaceEditor(workspaceId);
       }
 
-      // Audit Logs Subcollection (Append-Only Audit Trail)
+      // Audit Logs Subcollection (Append-Only for Members; Bootstrapped Admin Can Purge)
       match /auditLogs/{logId} {
         allow get: if isVerified()
           && isValidId(workspaceId)
@@ -730,7 +734,9 @@ service cloud.firestore {
           && incoming().timestampIso == existing().timestampIso
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['allowedEmails']);
-        allow delete: if false;
+        allow delete: if isBootstrappedAdmin()
+          && isValidId(workspaceId)
+          && isValidId(logId);
       }
     }
   }
