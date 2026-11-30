@@ -59,6 +59,10 @@
           "type": "string",
           "enum": ["EDITOR", "VIEWER"]
         },
+        "canViewHistory": {
+          "type": "boolean",
+          "description": "Whether the user can access Historial de Movimientos. Defaults to false."
+        },
         "addedByUid": {
           "type": "string",
           "minLength": 1,

@@ -82,6 +82,7 @@ export interface AuthorizedMemberDoc {
   email: string;
   displayName: string;
   role: 'EDITOR' | 'VIEWER';
+  canViewHistory?: boolean;
   addedByUid: string;
 }
 
@@ -360,6 +361,7 @@ export function isBootstrapAdminUser(user: User | null): boolean {
 export async function initializeUserAndCheckAccess(user: User): Promise<{
   authorized: boolean;
   role: TeamRole | null;
+  canViewHistory: boolean;
   displayName: string;
   workspace: WorkspaceDoc | null;
   accessRequest: AccessRequestDoc | null;
@@ -439,6 +441,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
         return {
           authorized: true,
           role: 'ADMIN',
+          canViewHistory: true,
           displayName: resolvedDisplayName,
           workspace: initialWorkspace,
           accessRequest: null,
@@ -448,6 +451,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
       return {
         authorized: true,
         role: 'ADMIN',
+        canViewHistory: true,
         displayName: resolvedDisplayName,
         workspace: {
           ...data,
@@ -478,6 +482,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
           return {
             authorized: true,
             role: effectiveRole,
+            canViewHistory: authMember.canViewHistory === true,
             displayName: resolvedDisplayName,
             workspace: {
               ...wsData,
@@ -500,6 +505,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
     return {
       authorized: false,
       role: null,
+      canViewHistory: false,
       displayName: resolvedDisplayName,
       workspace: null,
       accessRequest: reqSnap.exists()
@@ -683,11 +689,40 @@ export function subscribeToAuthorizedUsers(
   return onSnapshot(
     collection(db, 'authorizedUsers'),
     (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as AuthorizedMemberDoc);
+      const list = snapshot.docs.map((d) => {
+        const data = d.data() as AuthorizedMemberDoc;
+        return {
+          ...data,
+          canViewHistory: data.canViewHistory === true,
+        };
+      });
       list.sort((a, b) => a.email.localeCompare(b.email));
       onUpdate(list);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export function subscribeToOwnAuthorizedMember(
+  email: string,
+  onUpdate: (member: AuthorizedMemberDoc | null) => void
+): Unsubscribe {
+  const emailLower = normalizeEmail(email);
+  const path = `authorizedUsers/${emailLower}`;
+  return onSnapshot(
+    doc(db, 'authorizedUsers', emailLower),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const data = snap.data() as AuthorizedMemberDoc;
+      onUpdate({
+        ...data,
+        canViewHistory: data.canViewHistory === true,
+      });
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path)
   );
 }
 
@@ -1492,6 +1527,7 @@ export async function addOrUpdateAuthorizedMember(params: {
   email: string;
   displayName: string;
   role: 'EDITOR' | 'VIEWER';
+  canViewHistory?: boolean;
   adminUid: string;
   currentWorkspace: WorkspaceDoc;
   equipmentIds: string[];
@@ -1518,16 +1554,35 @@ export async function addOrUpdateAuthorizedMember(params: {
         email: emailLower,
         displayName: cleanName,
         role: params.role,
+        canViewHistory: params.canViewHistory === true,
         addedByUid: effectiveAdminUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(authRef, {
+      const existingData = existing.data() as Partial<AuthorizedMemberDoc> & {
+        createdAt?: unknown;
+      };
+      const nextCanViewHistory =
+        typeof params.canViewHistory === 'boolean'
+          ? params.canViewHistory
+          : existingData.canViewHistory === true;
+      const updatePayload: Record<string, unknown> = {
         displayName: cleanName,
         role: params.role,
+        canViewHistory: nextCanViewHistory,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (
+        typeof existingData.addedByUid !== 'string' ||
+        !/^[a-zA-Z0-9_-]{1,128}$/.test(existingData.addedByUid)
+      ) {
+        updatePayload.addedByUid = effectiveAdminUid;
+      }
+      if (!hasValidFirestoreTimestamp(existingData.createdAt)) {
+        updatePayload.createdAt = serverTimestamp();
+      }
+      await updateDoc(authRef, updatePayload);
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, authPath);
@@ -1566,6 +1621,45 @@ export async function addOrUpdateAuthorizedMember(params: {
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, reqPath);
     }
+  }
+}
+
+export async function updateMemberHistoryPermission(
+  email: string,
+  canViewHistory: boolean,
+  adminUid: string
+): Promise<void> {
+  const emailLower = normalizeEmail(email);
+  if (!emailLower || emailLower === BOOTSTRAP_ADMIN_EMAIL) return;
+
+  const authPath = `authorizedUsers/${emailLower}`;
+  const authRef = doc(db, 'authorizedUsers', emailLower);
+  const effectiveAdminUid = auth.currentUser?.uid || adminUid;
+
+  try {
+    const existing = await getDoc(authRef);
+    if (!existing.exists()) {
+      throw new Error(`No existe el registro autorizado para ${emailLower}.`);
+    }
+    const existingData = existing.data() as Partial<AuthorizedMemberDoc> & {
+      createdAt?: unknown;
+    };
+    const updatePayload: Record<string, unknown> = {
+      canViewHistory: Boolean(canViewHistory),
+      updatedAt: serverTimestamp(),
+    };
+    if (
+      typeof existingData.addedByUid !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(existingData.addedByUid)
+    ) {
+      updatePayload.addedByUid = effectiveAdminUid;
+    }
+    if (!hasValidFirestoreTimestamp(existingData.createdAt)) {
+      updatePayload.createdAt = serverTimestamp();
+    }
+    await updateDoc(authRef, updatePayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, authPath);
   }
 }
 

@@ -99,9 +99,11 @@ import {
   subscribeToAuditLogs,
   subscribeToAuthorizedUsers,
   subscribeToEquipment,
+  subscribeToOwnAuthorizedMember,
   subscribeToPersonnel,
   subscribeToWorkspace,
   TeamRole,
+  updateMemberHistoryPermission,
   WorkspaceDoc,
 } from './utils/firestoreService';
 
@@ -264,6 +266,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [userRole, setUserRole] = useState<TeamRole | null>(null);
+  const [canViewHistory, setCanViewHistory] = useState(false);
   const [workspace, setWorkspace] = useState<WorkspaceDoc | null>(null);
   const [accessRequest, setAccessRequest] = useState<AccessRequestDoc | null>(
     null
@@ -329,6 +332,7 @@ export default function App() {
         setUserDisplayName('');
         setIsAuthorized(false);
         setUserRole(null);
+        setCanViewHistory(false);
         setWorkspace(null);
         setAccessRequest(null);
         setItems([]);
@@ -348,6 +352,7 @@ export default function App() {
         if (!active) return;
         setIsAuthorized(res.authorized);
         setUserRole(res.role);
+        setCanViewHistory(res.canViewHistory);
         setUserDisplayName(res.displayName);
         setWorkspace(res.workspace);
         setAccessRequest(res.accessRequest);
@@ -359,6 +364,7 @@ export default function App() {
             : 'No se pudo verificar el acceso en la nube.'
         );
         setIsAuthorized(false);
+        setCanViewHistory(false);
       } finally {
         if (active) {
           setAuthLoading(false);
@@ -387,15 +393,18 @@ export default function App() {
         setPersonnel(nextPersonnel);
         setPersonnelSynced(true);
       }),
-      subscribeToAuditLogs(user.email, isAdmin, (nextLogs) => {
-        setAuditLogs(nextLogs);
-      }),
     ];
 
     if (isAdmin) {
       unsubs.push(
         subscribeToAuthorizedUsers((members) => setAuthorizedUsers(members)),
         subscribeToAccessRequests((reqs) => setAccessRequests(reqs))
+      );
+    } else {
+      unsubs.push(
+        subscribeToOwnAuthorizedMember(user.email, (member) => {
+          setCanViewHistory(member?.canViewHistory === true);
+        })
       );
     }
 
@@ -404,17 +413,37 @@ export default function App() {
     };
   }, [user, isAuthorized, userRole]);
 
+  // Real-time Audit Logs subscription (only when permitted to view history)
+  useEffect(() => {
+    if (!user || !isAuthorized || !user.email) {
+      setAuditLogs([]);
+      return;
+    }
+    const isAdminUser =
+      userRole === 'ADMIN' ||
+      user.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+    if (!isAdminUser && !canViewHistory) {
+      setAuditLogs([]);
+      return;
+    }
+    return subscribeToAuditLogs(user.email, isAdminUser, (nextLogs) => {
+      setAuditLogs(nextLogs);
+    });
+  }, [user, isAuthorized, userRole, canViewHistory]);
+
   // Keep userRole synced if workspace editors change live
   useEffect(() => {
     if (!user?.email || !workspace) return;
     if (user.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) {
       setUserRole('ADMIN');
+      setCanViewHistory(true);
       return;
     }
     const emailLower = user.email.toLowerCase();
     if (!workspace.allowedEmails.includes(emailLower)) {
       setIsAuthorized(false);
       setUserRole(null);
+      setCanViewHistory(false);
       return;
     }
     setUserRole(
@@ -507,7 +536,25 @@ export default function App() {
   }, [user, userRole, workspace, equipmentSynced, personnelSynced, items.length, personnel.length]);
 
   const canEdit = userRole === 'ADMIN' || userRole === 'EDITOR';
-  const isAdmin = userRole === 'ADMIN';
+  const isAdmin =
+    userRole === 'ADMIN' ||
+    user?.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+  const effectiveCanViewHistory = isAdmin || canViewHistory;
+
+  useEffect(() => {
+    if (activeTab === 'historial' && !effectiveCanViewHistory) {
+      setActiveTab('inventario');
+    }
+  }, [activeTab, effectiveCanViewHistory]);
+
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter(
+        (nav) => nav.id !== 'historial' || effectiveCanViewHistory
+      ),
+    [effectiveCanViewHistory]
+  );
+
   const allowedEmails = useMemo(
     () => workspace?.allowedEmails || [BOOTSTRAP_ADMIN_EMAIL],
     [workspace]
@@ -1172,7 +1219,8 @@ export default function App() {
     });
   };
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+  const currentNav =
+    visibleNavItems.find((n) => n.id === activeTab) || visibleNavItems[0];
   const pendingRequestsCount = accessRequests.filter(
     (r) => r.status === 'PENDING'
   ).length;
@@ -1210,7 +1258,7 @@ export default function App() {
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map((nav) => {
+        {visibleNavItems.map((nav) => {
           const Icon = nav.icon;
           const active = activeTab === nav.id;
           return (
@@ -1724,7 +1772,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'historial' && (
+          {activeTab === 'historial' && effectiveCanViewHistory && (
             <AuditHistoryView
               logs={auditLogs}
               equipment={items}
@@ -1816,6 +1864,7 @@ export default function App() {
             email,
             password,
             role,
+            canViewHistory: memberCanViewHistory,
           }) => {
             try {
               await createTeamMemberAccount(email, password, displayName);
@@ -1826,6 +1875,7 @@ export default function App() {
               email,
               displayName,
               role,
+              canViewHistory: memberCanViewHistory,
               adminUid: user.uid,
               currentWorkspace: workspace,
               equipmentIds: items.map((i) => i.id),
@@ -1854,6 +1904,9 @@ export default function App() {
                 }))
               ),
             })
+          }
+          onToggleHistoryPermission={(email, nextCanViewHistory) =>
+            updateMemberHistoryPermission(email, nextCanViewHistory, user.uid)
           }
           onRemoveMember={(email) =>
             removeAuthorizedMember({

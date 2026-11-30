@@ -92,10 +92,11 @@ service cloud.firestore {
 
     function isValidAuthorizedUser(data) {
       return data.keys().hasAll(['email', 'displayName', 'role', 'addedByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['email', 'displayName', 'role', 'addedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'canViewHistory', 'addedByUid', 'createdAt', 'updatedAt'])
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
         && data.displayName is string && data.displayName.size() <= 160
         && data.role in ['EDITOR', 'VIEWER']
+        && (!('canViewHistory' in data) || data.canViewHistory is bool)
         && isValidId(data.addedByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -365,10 +366,16 @@ service cloud.firestore {
         && isValidEmailDocId(emailKey)
         && isValidAuthorizedUser(incoming())
         && incoming().email == existing().email
-        && (!('addedByUid' in existing()) || incoming().addedByUid == existing().addedByUid)
-        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && (
+          ('addedByUid' in existing() && incoming().addedByUid == existing().addedByUid)
+          || (!('addedByUid' in existing()) && incoming().addedByUid == request.auth.uid)
+        )
+        && (
+          ('createdAt' in existing() && incoming().createdAt == existing().createdAt)
+          || (!('createdAt' in existing()) && incoming().createdAt == request.time)
+        )
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'canViewHistory', 'addedByUid', 'createdAt', 'updatedAt']);
       allow delete: if isAdmin() && isValidEmailDocId(emailKey);
     }
 
