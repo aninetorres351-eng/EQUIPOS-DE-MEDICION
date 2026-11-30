@@ -19,6 +19,7 @@ import {
   Menu,
   PackageCheck,
   Plus,
+  QrCode,
   RotateCcw,
   Share2,
   Trash2,
@@ -40,8 +41,11 @@ import { EquipmentDrawer } from './components/EquipmentDrawer';
 import { EquipmentTable } from './components/EquipmentTable';
 import { ImportModal } from './components/ImportModal';
 import { LogisticsView } from './components/LogisticsView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PersonnelView } from './components/PersonnelView';
 import { PdfPreviewModal } from './components/PdfPreviewModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { QrCodeModal } from './components/QrCodeModal';
 import { ReportExportModal } from './components/ReportExportModal';
 import { TeamAccessModal } from './components/TeamAccessModal';
 import { WarehouseView } from './components/WarehouseView';
@@ -290,6 +294,7 @@ export default function App() {
   const [isNewItem, setIsNewItem] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
   const [cloudError, setCloudError] = useState<string>('');
@@ -658,16 +663,22 @@ export default function App() {
 
   if (authLoading || !user || !isAuthorized) {
     return (
-      <AuthGate
-        loading={authLoading}
-        user={user}
-        authError={authError}
-        accessRequest={accessRequest}
-        onGoogleSignIn={handleGoogleSignIn}
-        onEmailSignIn={handleEmailSignIn}
-        onSignOut={handleSignOut}
-        onRequestAccess={handleRequestAccess}
-      />
+      <>
+        <div className="fixed top-4 right-4 z-40">
+          <PWAInstallButton />
+        </div>
+        <AuthGate
+          loading={authLoading}
+          user={user}
+          authError={authError}
+          accessRequest={accessRequest}
+          onGoogleSignIn={handleGoogleSignIn}
+          onEmailSignIn={handleEmailSignIn}
+          onSignOut={handleSignOut}
+          onRequestAccess={handleRequestAccess}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -1382,6 +1393,16 @@ export default function App() {
                 Solo lectura
               </span>
             )}
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              aria-label="Código QR de acceso"
+              title="Compartir acceso con código QR"
+              className="inline-flex items-center justify-center p-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-300 rounded-lg hover:bg-[#26354d] hover:text-white hover:border-[#38bdf8]/40 transition-colors shrink-0"
+            >
+              <QrCode className="w-4 h-4 text-[#38bdf8]" />
+            </button>
             <button
               type="button"
               onClick={() => setShowExportModal(true)}
@@ -1776,6 +1797,11 @@ export default function App() {
         />
       )}
 
+      {/* QR Code Share Modal */}
+      {showQrModal && (
+        <QrCodeModal onClose={() => setShowQrModal(false)} />
+      )}
+
       {/* Team Access Management Modal (Admin Only) */}
       {showTeamModal && isAdmin && workspace && (
         <TeamAccessModal
@@ -1942,6 +1968,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 }
