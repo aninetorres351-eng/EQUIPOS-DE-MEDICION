@@ -52,24 +52,24 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label="Exportar reportes en Excel"
       >
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-[#334155] bg-[#0f172a] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
+            <FileSpreadsheet className="w-5 h-5 text-[#10b981]" />
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-100">
                 Exportar Reportes en Excel (.xlsx)
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 Archivos Excel completos con encabezados, filtros automáticos y
                 todo el detalle de tus registros.
               </p>
@@ -79,7 +79,7 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
             type="button"
             aria-label="Cerrar"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+            className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-[#1e293b] rounded transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -87,17 +87,17 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {/* Primary Full Report Card */}
-          <div className="border-2 border-emerald-200 bg-emerald-50/40 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="border border-[#10b981]/40 bg-[#10b981]/10 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 text-emerald-700" />
-                <h3 className="text-sm font-semibold text-slate-900">
+                <Package className="w-4 h-4 text-[#10b981]" />
+                <h3 className="text-sm font-semibold text-slate-100">
                   Reporte Completo — Todos los Equipos ({allItems.length})
                 </h3>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-300 leading-relaxed">
                 Ideal para presentar o entregar reporte general. Incluye{' '}
-                <strong>5 hojas detalladas</strong>: Resumen Gerencial,
+                <strong className="text-slate-100">5 hojas detalladas</strong>: Resumen Gerencial,
                 Inventario Detallado (31 columnas), Equipos Asignados, Stock por
                 Equipo y Base de Personal.
               </p>
@@ -113,7 +113,7 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
                   })
                 )
               }
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-emerald-700 text-white rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#10b981] text-slate-950 rounded-md hover:bg-emerald-400 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
             >
               {busyId === 'all' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -126,16 +126,16 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
 
           {/* Filtered View Export */}
           {hasActiveFilters && (
-            <div className="border border-blue-200 bg-blue-50/40 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="border border-[#38bdf8]/40 bg-[#38bdf8]/10 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Filter className="w-4 h-4 text-blue-700" />
-                  <h3 className="text-sm font-semibold text-slate-900">
+                  <Filter className="w-4 h-4 text-[#38bdf8]" />
+                  <h3 className="text-sm font-semibold text-slate-100">
                     Solo Vista Filtrada Actual ({filteredItems.length} de{' '}
                     {allItems.length})
                   </h3>
                 </div>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-300">
                   Exporta en Excel únicamente los equipos que coinciden con tu
                   búsqueda o filtros activos en pantalla.
                 </p>
@@ -151,7 +151,7 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
                     })
                   )
                 }
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
               >
                 {busyId === 'filtered' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -173,18 +173,18 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
                   exportAssignedReportExcel(assignedItems)
                 )
               }
-              className="p-3.5 text-left bg-white border border-slate-200 rounded-lg hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
+              className="p-3.5 text-left bg-[#0f172a] border border-[#334155] rounded-lg hover:border-[#38bdf8]/50 hover:bg-[#162032] disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                  <UserCheck className="w-4 h-4 text-blue-700" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                  <UserCheck className="w-4 h-4 text-[#38bdf8]" />
                   Equipos Asignados a Personal
                 </span>
-                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                   {assignedItems.length} eq.
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-slate-400 leading-relaxed">
                 Detalle completo por trabajador (DNI, cargo, área, serie,
                 calibración) + hoja resumen agrupada.
               </p>
@@ -198,18 +198,18 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
                   exportCalibrationReportExcel(allItems)
                 )
               }
-              className="p-3.5 text-left bg-white border border-slate-200 rounded-lg hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
+              className="p-3.5 text-left bg-[#0f172a] border border-[#334155] rounded-lg hover:border-[#f59e0b]/50 hover:bg-[#162032] disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                  <CalendarClock className="w-4 h-4 text-amber-700" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                  <CalendarClock className="w-4 h-4 text-[#f59e0b]" />
                   Calibraciones y Vencimientos
                 </span>
-                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                   {allItems.length} eq.
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-slate-400 leading-relaxed">
                 Ordenado por prioridad de vencimiento (DG), certificados,
                 frecuencia y custodio actual.
               </p>
@@ -223,18 +223,18 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
                   exportWarehouseReportExcel(allItems)
                 )
               }
-              className="p-3.5 text-left bg-white border border-slate-200 rounded-lg hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
+              className="p-3.5 text-left bg-[#0f172a] border border-[#334155] rounded-lg hover:border-[#10b981]/50 hover:bg-[#162032] disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                  <Boxes className="w-4 h-4 text-emerald-700" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                  <Boxes className="w-4 h-4 text-[#10b981]" />
                   Stock y Almacén Físico
                 </span>
-                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                   {allItems.length} eq.
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-slate-400 leading-relaxed">
                 Disponibles vs. sin stock por equipo y coordenadas físicas
                 (Contenedor, Estante, Letra, Columna).
               </p>
@@ -248,18 +248,18 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
                   exportPersonnelExcel(personnel, allItems)
                 )
               }
-              className="p-3.5 text-left bg-white border border-slate-200 rounded-lg hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
+              className="p-3.5 text-left bg-[#0f172a] border border-[#334155] rounded-lg hover:border-slate-500 hover:bg-[#162032] disabled:opacity-50 transition-colors flex flex-col justify-between gap-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                  <Users className="w-4 h-4 text-slate-700" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                  <Users className="w-4 h-4 text-slate-300" />
                   Base de Datos de Personal
                 </span>
-                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                   {personnel.length} pers.
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-slate-400 leading-relaxed">
                 Directorio completo con DNI, cargo, área, cantidad y lista
                 detallada de equipos asignados.
               </p>
@@ -267,19 +267,19 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
           </div>
         </div>
 
-        <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-3 bg-[#0f172a] border-t border-[#334155] flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             disabled={allItems.length === 0}
             onClick={() => exportEquipmentToCSV(allItems)}
-            className="text-xs text-slate-500 hover:text-slate-800 underline disabled:opacity-40"
+            className="text-xs text-slate-400 hover:text-slate-200 underline disabled:opacity-40"
           >
             Descargar respaldo en CSV plano (30 col.)
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100"
+            className="px-4 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
           >
             Cerrar
           </button>

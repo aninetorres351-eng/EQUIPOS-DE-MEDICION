@@ -95,7 +95,7 @@ const ALL_COLUMNS: ColumnDef[] = [
     label: 'Stock / Disponibilidad',
     group: 'identificacion',
     align: 'left',
-    minWidth: 'min-w-[165px]',
+    minWidth: 'min-w-[185px]',
   },
   {
     id: 'accionAsignar',
@@ -109,7 +109,7 @@ const ALL_COLUMNS: ColumnDef[] = [
     label: 'Certificado',
     group: 'calibracion',
     align: 'center',
-    minWidth: 'min-w-[205px]',
+    minWidth: 'min-w-[300px]',
   },
   {
     id: 'tipo',
@@ -450,29 +450,52 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const renderSortIcon = (key?: SortConfig['key']) => {
     if (!key) return null;
     if (sortConfig.key !== key) {
-      return <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />;
+      return <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />;
     }
     return sortConfig.direction === 'asc' ? (
-      <ArrowUp className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+      <ArrowUp className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
     ) : (
-      <ArrowDown className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+      <ArrowDown className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
     );
+  };
+
+  const getCalibrationBadgeVisual = (
+    item: EquipmentItem,
+    dg: number | null
+  ): { cls: string; label: string } => {
+    if (item.estadoActual === 'VENCIDO' || (dg !== null && dg < 0)) {
+      return {
+        cls: 'bg-red-500/15 text-red-300 border border-red-500/35',
+        label: 'Vencido',
+      };
+    }
+    if (item.estadoActual === 'POR CALIBRAR' || (dg !== null && dg <= 30)) {
+      return {
+        cls: 'bg-amber-500/15 text-amber-300 border border-amber-500/35',
+        label: 'Por vencer',
+      };
+    }
+    return {
+      cls: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35',
+      label: 'Vigente',
+    };
   };
 
   const renderCellContent = (item: EquipmentItem, colId: string) => {
     const dg = calculateDG(item.vencimientoCalibracion);
+    const calVisual = getCalibrationBadgeVisual(item, dg);
 
     switch (colId) {
       case 'indice':
         return (
-          <span className="font-mono tabular-nums text-slate-500 font-medium">
+          <span className="font-mono tabular-nums text-slate-400 font-medium">
             {item.indice}
           </span>
         );
       case 'codigoSical':
         return (
           <span
-            className="font-mono tabular-nums text-slate-900 font-medium block w-[112px] truncate"
+            className="font-mono tabular-nums text-slate-100 font-semibold block w-[112px] truncate"
             title={item.codigoSical}
           >
             {item.codigoSical || '—'}
@@ -481,7 +504,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       case 'descripcion':
         return (
           <span
-            className="text-slate-900 font-medium block w-[260px] truncate"
+            className="text-slate-100 font-medium block w-[260px] truncate"
             title={item.descripcion}
           >
             {item.descripcion || 'Sin descripción'}
@@ -489,17 +512,35 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         );
       case 'disponibilidad': {
         const avail = getEquipmentAvailability(item);
-        const cls =
+        const badgeConfig =
           avail.code === 'DISPONIBLE'
-            ? 'bg-emerald-50 text-emerald-800'
+            ? {
+                label: 'Disponible',
+                pillCls:
+                  'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+                dotCls: 'bg-[#10b981] shadow-[0_0_8px_#10b981]',
+              }
             : avail.code === 'ASIGNADO'
-              ? 'bg-red-100 text-red-900'
-              : 'bg-amber-50 text-amber-900';
+              ? {
+                  label: 'En stock (Asignado)',
+                  pillCls: 'bg-red-500/15 text-red-300 border-red-500/40',
+                  dotCls: 'bg-[#ef4444] shadow-[0_0_8px_#ef4444]',
+                }
+              : {
+                  label: `En stock (${item.ubicacionActual})`,
+                  pillCls:
+                    'bg-[#38bdf8]/15 text-sky-200 border-[#38bdf8]/40',
+                  dotCls: 'bg-[#38bdf8] shadow-[0_0_8px_#38bdf8]',
+                };
         return (
           <span
-            className={`inline-block w-full px-2 py-1 text-xs font-semibold tracking-tight ${cls}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${badgeConfig.pillCls}`}
           >
-            {avail.label}
+            <span
+              aria-hidden="true"
+              className={`w-2 h-2 rounded-full shrink-0 ${badgeConfig.dotCls}`}
+            />
+            <span>{badgeConfig.label}</span>
           </span>
         );
       }
@@ -514,7 +555,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 e.stopPropagation();
                 onReturnToWarehouse(item);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25 rounded-md transition-colors"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Devolver</span>
@@ -528,7 +569,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               e.stopPropagation();
               onRequestAssign(item);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#38bdf8]/15 border border-[#38bdf8]/35 text-[#38bdf8] hover:bg-[#38bdf8]/25 rounded-md transition-colors"
           >
             <UserCheck className="w-3 h-3" />
             <span>Asignar</span>
@@ -541,13 +582,20 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           const isDownloading = downloadingId === item.id;
           return (
             <div className="inline-flex items-center justify-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 whitespace-nowrap">
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-1.5 rounded-full bg-[#10b981] shadow-[0_0_6px_#10b981]"
+                />
+                <span>Con certificado</span>
+              </span>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onPreviewPdf(item);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-700 text-white hover:bg-blue-800 rounded transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-[#38bdf8] text-[#061325] hover:bg-[#7dd3fc] rounded-md transition-colors"
                 title={
                   certs.length > 1
                     ? `Ver ${certs[0].fileName} (+${certs.length - 1} en historial)`
@@ -574,14 +622,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     );
                   });
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 hover:bg-[#1e293b] hover:border-[#38bdf8]/40 rounded-md transition-colors disabled:opacity-50"
                 title={`Descargar ${certs[0].fileName}`}
                 aria-label={`Descargar certificado PDF de ${item.codigoSical || item.descripcion}`}
               >
                 {isDownloading ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
                 ) : (
-                  <Download className="w-3 h-3 text-slate-600" />
+                  <Download className="w-3 h-3 text-slate-300" />
                 )}
                 <span>Descargar</span>
               </button>
@@ -589,57 +637,85 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           );
         }
         return (
-          <span className="inline-block px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-500 rounded">
-            Sin certificado
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-500/15 text-red-300 border border-red-500/35 whitespace-nowrap">
+            <span
+              aria-hidden="true"
+              className="w-1.5 h-1.5 rounded-full bg-[#ef4444] shadow-[0_0_6px_#ef4444]"
+            />
+            <span>Sin certificado</span>
           </span>
         );
       }
       case 'tipo':
-        return <span className="text-slate-700">{item.tipo || '—'}</span>;
+        return <span className="text-slate-300">{item.tipo || '—'}</span>;
       case 'unidad':
-        return <span className="text-slate-600">{item.unidad || '—'}</span>;
+        return <span className="text-slate-400">{item.unidad || '—'}</span>;
       case 'cantidad':
         return (
-          <span className="font-mono tabular-nums text-slate-800">
+          <span className="font-mono tabular-nums text-slate-200">
             {item.cantidad.toFixed(2)}
           </span>
         );
       case 'serie':
         return (
-          <span className="font-mono tabular-nums text-slate-700">
+          <span className="font-mono tabular-nums text-slate-300">
             {item.serie || '—'}
           </span>
         );
       case 'marca':
-        return <span className="text-slate-700">{item.marca || '—'}</span>;
+        return <span className="text-slate-300">{item.marca || '—'}</span>;
       case 'modelo':
-        return <span className="text-slate-700">{item.modelo || '—'}</span>;
+        return <span className="text-slate-300">{item.modelo || '—'}</span>;
       case 'frecuenciaCalibracion':
         return (
-          <span className="text-slate-700">{item.frecuenciaCalibracion}</span>
+          <span className="text-slate-300">{item.frecuenciaCalibracion}</span>
         );
-      case 'fechaCalibracion':
+      case 'fechaCalibracion': {
+        const formatted = formatDateDisplay(item.fechaCalibracion);
+        if (formatted === '—') {
+          return (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/35">
+              Sin fecha
+            </span>
+          );
+        }
         return (
-          <span className="font-mono tabular-nums text-slate-700">
-            {formatDateDisplay(item.fechaCalibracion)}
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-semibold tabular-nums ${calVisual.cls}`}
+          >
+            <span>{formatted}</span>
           </span>
         );
-      case 'vencimientoCalibracion':
+      }
+      case 'vencimientoCalibracion': {
+        const formatted = formatDateDisplay(item.vencimientoCalibracion);
+        if (formatted === '—') {
+          return (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/35">
+              Sin fecha
+            </span>
+          );
+        }
         return (
-          <span className="font-mono tabular-nums text-slate-800">
-            {formatDateDisplay(item.vencimientoCalibracion)}
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums whitespace-nowrap ${calVisual.cls}`}
+          >
+            <span className="font-mono">{formatted}</span>
+            <span aria-hidden="true">·</span>
+            <span>{calVisual.label}</span>
           </span>
         );
+      }
       case 'estadoActual': {
         const cls =
           item.estadoActual === 'VIGENTE'
-            ? 'bg-emerald-50 text-emerald-800'
+            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
             : item.estadoActual === 'POR CALIBRAR'
-              ? 'bg-amber-100/90 text-amber-900'
-              : 'bg-red-100 text-red-900';
+              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35'
+              : 'bg-red-500/15 text-red-300 border border-red-500/35';
         return (
           <span
-            className={`inline-block w-full px-2 py-1 text-xs font-semibold tracking-tight ${cls}`}
+            className={`inline-block w-full px-2.5 py-1 rounded-md text-xs font-semibold tracking-tight text-center ${cls}`}
           >
             {item.estadoActual}
           </span>
@@ -649,13 +725,13 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         const isVencido = item.estadoActual === 'VENCIDO';
         const isPorCalibrar = item.estadoActual === 'POR CALIBRAR';
         const cls = isVencido
-          ? 'bg-red-50 text-red-800'
+          ? 'bg-red-500/12 text-red-300 border border-red-500/30'
           : isPorCalibrar
-            ? 'bg-amber-50 text-amber-900'
-            : 'bg-emerald-50 text-emerald-800';
+            ? 'bg-amber-500/12 text-amber-300 border border-amber-500/30'
+            : 'bg-emerald-500/12 text-emerald-300 border border-emerald-500/30';
         return (
           <span
-            className={`inline-block w-full px-2 py-1 text-xs font-medium truncate ${cls}`}
+            className={`inline-block w-full px-2.5 py-1 rounded-md text-xs font-medium truncate ${cls}`}
             title={item.estadoActual2}
           >
             {item.estadoActual2 || '—'}
@@ -664,114 +740,124 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       }
       case 'grEnvio':
         return (
-          <span className="font-mono tabular-nums text-slate-700">
+          <span className="font-mono tabular-nums text-slate-300">
             {item.grEnvio || '—'}
           </span>
         );
       case 'fechaEnvio':
         return (
-          <span className="font-mono tabular-nums text-slate-700">
+          <span className="font-mono tabular-nums text-slate-300">
             {formatDateDisplay(item.fechaEnvio)}
           </span>
         );
       case 'grRecepcion':
         return (
-          <span className="font-mono tabular-nums text-slate-700">
+          <span className="font-mono tabular-nums text-slate-300">
             {item.grRecepcion || '—'}
           </span>
         );
       case 'fechaRecepcion':
         return (
-          <span className="font-mono tabular-nums text-slate-700">
+          <span className="font-mono tabular-nums text-slate-300">
             {formatDateDisplay(item.fechaRecepcion)}
           </span>
         );
       case 'ubicacionActual': {
         const colorCls =
           item.ubicacionActual === 'OBRA' || item.ubicacionActual === 'ASIGNADO'
-            ? 'text-amber-700 font-semibold'
+            ? 'text-[#f59e0b] font-semibold'
             : isWarehouseLocation(item.ubicacionActual)
-              ? 'text-emerald-700 font-semibold'
-              : 'text-blue-700 font-semibold';
+              ? 'text-[#10b981] font-semibold'
+              : 'text-[#38bdf8] font-semibold';
         return <span className={`text-xs ${colorCls}`}>{item.ubicacionActual}</span>;
       }
       case 'dni':
         return (
-          <span className="font-mono tabular-nums text-slate-700">
+          <span className="font-mono tabular-nums text-slate-300">
             {item.dni || '—'}
           </span>
         );
       case 'nombreApellido':
         return (
-          <span className="text-slate-800 truncate block max-w-[200px]">
+          <span className="text-slate-100 truncate block max-w-[200px]">
             {item.nombreApellido || '—'}
           </span>
         );
       case 'cargo':
         return (
-          <span className="text-slate-700 truncate block max-w-[170px]">
+          <span className="text-slate-300 truncate block max-w-[170px]">
             {item.cargo || '—'}
           </span>
         );
       case 'area':
         return (
-          <span className="text-slate-700 truncate block max-w-[170px]">
+          <span className="text-slate-300 truncate block max-w-[170px]">
             {item.area || '—'}
           </span>
         );
       case 'fechaAsignacion':
         return (
-          <span className="font-mono tabular-nums text-slate-700">
+          <span className="font-mono tabular-nums text-slate-300">
             {formatDateDisplay(item.fechaAsignacion)}
           </span>
         );
       case 'dg': {
         if (dg === null) {
           return (
-            <span className="font-mono tabular-nums text-xs text-slate-400">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full font-mono tabular-nums text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/35">
               Sin fecha
             </span>
           );
         }
         const cls =
           dg < 0
-            ? 'text-red-700 font-semibold'
+            ? 'text-[#ef4444] font-semibold'
             : dg <= 30
-              ? 'text-amber-700 font-semibold'
-              : 'text-emerald-700 font-semibold';
+              ? 'text-[#f59e0b] font-semibold'
+              : 'text-[#10b981] font-semibold';
         return (
           <span className={`font-mono tabular-nums ${cls}`}>
             {dg > 0 ? `+${dg}` : dg} d
           </span>
         );
       }
-      case 'certificado':
+      case 'certificado': {
+        if (!item.certificado) {
+          return (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/35">
+              Sin certificado
+            </span>
+          );
+        }
         return (
-          <span className="font-mono tabular-nums text-slate-700">
-            {item.certificado || '—'}
+          <span
+            className={`inline-flex items-center px-2.5 py-1 rounded-full font-mono text-xs font-semibold tabular-nums ${calVisual.cls}`}
+          >
+            {item.certificado}
           </span>
         );
+      }
       case 'contenedor':
         return (
-          <span className="font-mono tabular-nums text-slate-800">
+          <span className="font-mono tabular-nums text-slate-200">
             {item.contenedor || '—'}
           </span>
         );
       case 'estante':
         return (
-          <span className="font-mono tabular-nums text-slate-800">
+          <span className="font-mono tabular-nums text-slate-200">
             {item.estante || '—'}
           </span>
         );
       case 'letra':
         return (
-          <span className="font-mono text-slate-800 font-medium">
+          <span className="font-mono text-slate-200 font-medium">
             {item.letra || '—'}
           </span>
         );
       case 'columna':
         return (
-          <span className="font-mono tabular-nums text-slate-800">
+          <span className="font-mono tabular-nums text-slate-200">
             {item.columna || '—'}
           </span>
         );
@@ -781,9 +867,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <div className="bg-[#1e293b] border border-[#334155] rounded-xl overflow-hidden shadow-lg">
       {/* Toolbar */}
-      <div className="p-4 border-b border-slate-200 space-y-3">
+      <div className="p-4 border-b border-[#334155] space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           {/* Search + Quick Status */}
           <div className="flex flex-wrap items-center gap-2.5 flex-1">
@@ -796,7 +882,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                   onFiltersChange({ ...filters, search: e.target.value })
                 }
                 placeholder="Buscar por código SICAL, descripción, serie, DNI, responsable o guía..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 transition-colors"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#0b1120] border border-[#334155] rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/20 transition-colors"
               />
             </div>
 
@@ -806,7 +892,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               onChange={(e) =>
                 onFiltersChange({ ...filters, estadoActual: e.target.value })
               }
-              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600"
+              className="px-3 py-2 text-sm bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Estado: Todos</option>
               <option value="VIGENTE">Vigente</option>
@@ -824,7 +910,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     .value as FilterState['disponibilidad'],
                 })
               }
-              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600"
+              className="px-3 py-2 text-sm bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="all">Stock: Todos</option>
               <option value="DISPONIBLE">Disponible en Almacén</option>
@@ -837,7 +923,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               onChange={(e) =>
                 onFiltersChange({ ...filters, ubicacionActual: e.target.value })
               }
-              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600"
+              className="px-3 py-2 text-sm bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Ubicación: Todas</option>
               {locationOptions.map((loc) => (
@@ -850,10 +936,10 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             <button
               type="button"
               onClick={() => setShowAdvancedFilters((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                 showAdvancedFilters
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-[#38bdf8]/15 text-[#38bdf8] border-[#38bdf8]/40'
+                  : 'bg-[#0b1120] text-slate-200 border-[#334155] hover:bg-[#162033]'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -864,7 +950,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-[#0b1120] rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Limpiar</span>
@@ -878,9 +964,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               <button
                 type="button"
                 onClick={onOpenExport}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-white border border-slate-200 rounded-md text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 hover:bg-[#162033] hover:border-emerald-500/40 transition-colors whitespace-nowrap shrink-0"
               >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
                 <span>Exportar Excel</span>
               </button>
             )}
@@ -889,69 +975,69 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               <button
                 type="button"
                 onClick={() => setShowColumnMenu((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-white border border-slate-200 rounded-md text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 hover:bg-[#162033] hover:border-[#38bdf8]/40 transition-colors whitespace-nowrap shrink-0"
               >
-                <Columns3 className="w-4 h-4 text-slate-500" />
+                <Columns3 className="w-4 h-4 text-slate-400" />
                 <span>
                   Columnas ({visibleColumns.length}/{selectableColumns.length})
                 </span>
               </button>
 
-            {showColumnMenu && (
-              <>
-                <div
-                  className="fixed inset-0 z-20"
-                  onClick={() => setShowColumnMenu(false)}
-                />
-                <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-lg shadow-lg z-30 p-3">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                    <span className="text-xs font-semibold text-slate-900">
-                      Columnas visibles
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setHiddenColumns(new Set())}
-                      className="text-xs text-blue-700 hover:underline"
-                    >
-                      Mostrar todas
-                    </button>
+              {showColumnMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setShowColumnMenu(false)}
+                  />
+                  <div className="absolute right-0 mt-1.5 w-72 bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl z-30 p-3">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#334155]">
+                      <span className="text-xs font-semibold text-white">
+                        Columnas visibles
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setHiddenColumns(new Set())}
+                        className="text-xs text-[#38bdf8] hover:underline"
+                      >
+                        Mostrar todas
+                      </button>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto space-y-1 pr-1">
+                      {selectableColumns.map((col) => {
+                        const checked = !hiddenColumns.has(col.id);
+                        return (
+                          <label
+                            key={col.id}
+                            className="flex items-center gap-2 px-1.5 py-1 text-xs text-slate-200 hover:bg-[#0b1120]/70 rounded cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleColumnVisibility(col.id)}
+                              className="rounded border-slate-600 bg-[#0b1120] text-[#38bdf8] focus:ring-[#38bdf8]"
+                            />
+                            <span className="truncate">{col.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="max-h-72 overflow-y-auto space-y-1 pr-1">
-                    {selectableColumns.map((col) => {
-                      const checked = !hiddenColumns.has(col.id);
-                      return (
-                        <label
-                          key={col.id}
-                          className="flex items-center gap-2 px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-50 rounded cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleColumnVisibility(col.id)}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                          />
-                          <span className="truncate">{col.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
+                </>
+              )}
             </div>
           </div>
         </div>
 
         {/* Advanced Filter Row */}
         {showAdvancedFilters && (
-          <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="pt-3 border-t border-[#334155] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <select
               aria-label="Filtrar por estado actual 2"
               value={filters.estadoActual2}
               onChange={(e) =>
                 onFiltersChange({ ...filters, estadoActual2: e.target.value })
               }
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded text-slate-700 focus:outline-none focus:bg-white focus:border-blue-600"
+              className="px-2.5 py-1.5 text-xs bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Estado 2: Todos</option>
               {uniqueValues.estados2.map((v) => (
@@ -967,7 +1053,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               onChange={(e) =>
                 onFiltersChange({ ...filters, marca: e.target.value })
               }
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded text-slate-700 focus:outline-none focus:bg-white focus:border-blue-600"
+              className="px-2.5 py-1.5 text-xs bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Marca: Todas</option>
               {uniqueValues.marcas.map((v) => (
@@ -983,7 +1069,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               onChange={(e) =>
                 onFiltersChange({ ...filters, frecuencia: e.target.value })
               }
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded text-slate-700 focus:outline-none focus:bg-white focus:border-blue-600"
+              className="px-2.5 py-1.5 text-xs bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Frecuencia: Todas</option>
               <option value="ANUAL">ANUAL</option>
@@ -999,7 +1085,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               onChange={(e) =>
                 onFiltersChange({ ...filters, area: e.target.value })
               }
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded text-slate-700 focus:outline-none focus:bg-white focus:border-blue-600"
+              className="px-2.5 py-1.5 text-xs bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Área: Todas</option>
               {uniqueValues.areas.map((v) => (
@@ -1015,7 +1101,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               onChange={(e) =>
                 onFiltersChange({ ...filters, contenedor: e.target.value })
               }
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded text-slate-700 focus:outline-none focus:bg-white focus:border-blue-600"
+              className="px-2.5 py-1.5 text-xs bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Contenedor: Todos</option>
               {uniqueValues.contenedores.map((v) => (
@@ -1034,7 +1120,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                   soloAsignados: e.target.value as FilterState['soloAsignados'],
                 })
               }
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded text-slate-700 focus:outline-none focus:bg-white focus:border-blue-600"
+              className="px-2.5 py-1.5 text-xs bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="all">Asignación: Todos</option>
               <option value="assigned">Con responsable</option>
@@ -1045,16 +1131,16 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
 
         {/* Column Group Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md overflow-x-auto max-w-full">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#0b1120] border border-[#334155] rounded-lg overflow-x-auto max-w-full">
             {PRESETS.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setPreset(p.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   preset === p.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#1e293b] text-[#38bdf8] border border-[#38bdf8]/35 shadow-xs'
+                    : 'text-slate-400 border border-transparent hover:text-slate-100'
                 }`}
               >
                 {p.label}
@@ -1062,10 +1148,10 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             ))}
           </div>
 
-          <div className="text-xs text-slate-500 tabular-nums flex items-center gap-2">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
+          <div className="text-xs text-slate-400 tabular-nums flex items-center gap-2">
+            <Filter className="w-3.5 h-3.5 text-[#38bdf8]/80" />
             <span>
-              Mostrando <strong className="text-slate-900">{items.length}</strong>{' '}
+              Mostrando <strong className="text-white">{items.length}</strong>{' '}
               {items.length === 1 ? 'equipo' : 'equipos'}
             </span>
           </div>
@@ -1075,12 +1161,12 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       {/* Data Grid */}
       {items.length === 0 ? (
         <div className="py-16 px-6 text-center">
-          <p className="text-sm font-medium text-slate-900">
+          <p className="text-sm font-medium text-white">
             {totalCount === 0
               ? 'El inventario está vacío (0 equipos)'
               : 'No se encontraron equipos con los filtros actuales'}
           </p>
-          <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+          <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
             {totalCount === 0
               ? 'Registra un equipo individualmente o usa la carga masiva para pegar o importar tu tabla desde Excel.'
               : 'Ajusta los criterios de búsqueda o registra un nuevo equipo para continuar el control de calibración y almacén.'}
@@ -1090,7 +1176,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors"
+                className="px-4 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033] transition-colors"
               >
                 Restablecer filtros
               </button>
@@ -1099,7 +1185,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               <button
                 type="button"
                 onClick={onOpenImport}
-                className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors"
+                className="px-4 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033] transition-colors"
               >
                 Carga Masiva / Importar
               </button>
@@ -1108,7 +1194,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               <button
                 type="button"
                 onClick={onCreateNew}
-                className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 transition-colors"
+                className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-[#061325] rounded-lg hover:bg-[#7dd3fc] transition-colors"
               >
                 Registrar primer equipo
               </button>
@@ -1119,7 +1205,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         <div className="overflow-x-auto grid-scroll">
           <table className="w-max min-w-full border-collapse text-left text-[13px]">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200">
+              <tr className="bg-[#0f172a] border-b border-[#334155]">
                 {visibleColumns.map((col) => {
                   const alignCls =
                     col.align === 'right'
@@ -1128,18 +1214,18 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                         ? 'text-center justify-center'
                         : 'text-left justify-start';
                   const stickyCls = col.sticky
-                    ? `${col.id === 'descripcion' ? 'md:sticky md:z-10 md:bg-slate-50 md:border-r md:border-slate-200' : 'sticky z-10 bg-slate-50 border-r border-slate-200'} ${col.stickyLeft}`
+                    ? `${col.id === 'descripcion' ? 'md:sticky md:z-10 md:bg-[#0f172a] md:border-r md:border-[#334155]' : 'sticky z-10 bg-[#0f172a] border-r border-[#334155]'} ${col.stickyLeft}`
                     : '';
                   return (
                     <th
                       key={col.id}
                       scope="col"
-                      className={`px-2.5 py-2.5 font-semibold text-xs text-slate-700 whitespace-nowrap select-none border-r border-slate-100 last:border-r-0 ${col.minWidth} ${stickyCls}`}
+                      className={`px-2.5 py-3 font-semibold text-xs text-slate-300 whitespace-nowrap select-none border-r border-[#334155]/60 last:border-r-0 ${col.minWidth} ${stickyCls}`}
                     >
                       <button
                         type="button"
                         onClick={() => col.sortKey && onSortChange(col.sortKey)}
-                        className={`w-full inline-flex items-center gap-1.5 hover:text-slate-900 transition-colors ${alignCls}`}
+                        className={`w-full inline-flex items-center gap-1.5 hover:text-[#38bdf8] transition-colors ${alignCls}`}
                       >
                         <span>{col.label}</span>
                         {renderSortIcon(col.sortKey)}
@@ -1149,12 +1235,12 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 })}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#334155]/60">
               {items.map((item) => (
                 <tr
                   key={item.id}
                   onClick={() => onSelectItem(item)}
-                  className="group hover:bg-blue-50/40 cursor-pointer transition-colors"
+                  className="group hover:bg-[#26354d]/65 cursor-pointer transition-colors"
                 >
                   {visibleColumns.map((col) => {
                     const alignCls =
@@ -1164,7 +1250,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           ? 'text-center'
                           : 'text-left';
                     const stickyCls = col.sticky
-                      ? `${col.id === 'descripcion' ? 'md:sticky md:z-10 md:bg-white md:group-hover:bg-blue-50/40 md:border-r md:border-slate-200' : 'sticky z-10 bg-white group-hover:bg-blue-50/40 border-r border-slate-200'} ${col.stickyLeft}`
+                      ? `${col.id === 'descripcion' ? 'md:sticky md:z-10 md:bg-[#1e293b] md:group-hover:bg-[#26354d] md:border-r md:border-[#334155]' : 'sticky z-10 bg-[#1e293b] group-hover:bg-[#26354d] border-r border-[#334155]'} ${col.stickyLeft}`
                       : '';
                     const isStatusCell =
                       col.id === 'estadoActual' ||
@@ -1174,8 +1260,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                       <td
                         key={col.id}
                         className={`${
-                          isStatusCell ? 'p-1' : 'px-2.5 py-2'
-                        } whitespace-nowrap border-r border-slate-100 last:border-r-0 ${alignCls} ${stickyCls}`}
+                          isStatusCell ? 'px-2 py-1.5' : 'px-2.5 py-2'
+                        } whitespace-nowrap border-r border-[#334155]/45 last:border-r-0 ${alignCls} ${stickyCls}`}
                       >
                         {renderCellContent(item, col.id)}
                       </td>

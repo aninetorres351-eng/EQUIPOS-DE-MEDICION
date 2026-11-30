@@ -78,12 +78,12 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="bg-[#1e293b] border border-[#334155] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-white">
             Control de Guías de Remisión y Despachos
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Trazabilidad de GR de Envío, GR de Recepción y ubicación operativa
             entre Obra y Almacén.
           </p>
@@ -93,7 +93,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
           aria-label="Filtrar por ubicación actual"
           value={locFilter}
           onChange={(e) => setLocFilter(e.target.value)}
-          className="px-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600 self-start sm:self-auto"
+          className="px-3 py-2 text-xs sm:text-sm bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8] self-start sm:self-auto"
         >
           <option value="ALL">Ubicación: Todas</option>
           {locationOptions.map((loc) => (
@@ -104,41 +104,41 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
         </select>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="bg-[#1e293b] border border-[#334155] rounded-xl overflow-hidden shadow-lg">
         <div className="overflow-x-auto grid-scroll">
           <table className="w-full border-collapse text-left text-[13px]">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
-                <th className="px-3 py-2.5 text-right w-14">Ítem</th>
-                <th className="px-3 py-2.5">Código SICAL</th>
-                <th className="px-3 py-2.5 min-w-[260px]">
+              <tr className="bg-[#0f172a] border-b border-[#334155] text-xs font-semibold text-slate-300">
+                <th className="px-3 py-3 text-right w-14">Ítem</th>
+                <th className="px-3 py-3">Código SICAL</th>
+                <th className="px-3 py-3 min-w-[260px]">
                   Descripción del Equipo
                 </th>
-                <th className="px-3 py-2.5">Ubicación Actual</th>
-                <th className="px-3 py-2.5">GR de Envío</th>
-                <th className="px-3 py-2.5 text-right">Fecha Envío</th>
-                <th className="px-3 py-2.5">GR de Recepción</th>
-                <th className="px-3 py-2.5 text-right">Fecha Recepción</th>
-                <th className="px-3 py-2.5">Estado Operativo (2)</th>
+                <th className="px-3 py-3">Ubicación Actual</th>
+                <th className="px-3 py-3">GR de Envío</th>
+                <th className="px-3 py-3 text-right">Fecha Envío</th>
+                <th className="px-3 py-3">GR de Recepción</th>
+                <th className="px-3 py-3 text-right">Fecha Recepción</th>
+                <th className="px-3 py-3">Estado Operativo (2)</th>
                 {canEdit && (
-                  <th className="px-3 py-2.5 text-right">Movimiento</th>
+                  <th className="px-3 py-3 text-right">Movimiento</th>
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#334155]/60">
               {filteredItems.map((item) => (
                 <tr
                   key={item.id}
                   onClick={() => onSelectItem(item)}
-                  className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                  className="hover:bg-[#26354d]/65 cursor-pointer transition-colors"
                 >
-                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500">
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-400">
                     {item.indice}
                   </td>
-                  <td className="px-3 py-2 font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
+                  <td className="px-3 py-2 font-mono tabular-nums font-semibold text-slate-100 whitespace-nowrap">
                     {item.codigoSical}
                   </td>
-                  <td className="px-3 py-2 text-slate-900 font-medium max-w-[300px] truncate">
+                  <td className="px-3 py-2 text-slate-100 font-medium max-w-[300px] truncate">
                     {item.descripcion}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
@@ -146,28 +146,28 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                       className={`text-xs font-semibold ${
                         item.ubicacionActual === 'OBRA' ||
                         item.ubicacionActual === 'ASIGNADO'
-                          ? 'text-amber-700'
+                          ? 'text-[#f59e0b]'
                           : isWarehouseLocation(item.ubicacionActual)
-                            ? 'text-emerald-700'
-                            : 'text-blue-700'
+                            ? 'text-[#10b981]'
+                            : 'text-[#38bdf8]'
                       }`}
                     >
                       {item.ubicacionActual}
                     </span>
                   </td>
-                  <td className="px-3 py-2 font-mono text-slate-800 whitespace-nowrap">
+                  <td className="px-3 py-2 font-mono text-slate-200 whitespace-nowrap">
                     {item.grEnvio || '—'}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
                     {formatDateDisplay(item.fechaEnvio)}
                   </td>
-                  <td className="px-3 py-2 font-mono text-slate-800 whitespace-nowrap">
+                  <td className="px-3 py-2 font-mono text-slate-200 whitespace-nowrap">
                     {item.grRecepcion || '—'}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
                     {formatDateDisplay(item.fechaRecepcion)}
                   </td>
-                  <td className="px-3 py-2 text-xs text-slate-700 whitespace-nowrap">
+                  <td className="px-3 py-2 text-xs text-slate-300 whitespace-nowrap">
                     {item.estadoActual2 || '—'}
                   </td>
                   {canEdit && (
@@ -175,7 +175,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                       <button
                         type="button"
                         onClick={(e) => openMoveModal(item, e)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded transition-colors"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-200 bg-[#0b1120] border border-[#334155] hover:border-[#38bdf8]/40 hover:text-[#38bdf8] rounded-md transition-colors"
                       >
                         <ArrowLeftRight className="w-3.5 h-3.5" />
                         <span>Registrar Guía</span>
@@ -191,38 +191,38 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
 
       {/* Movement Modal */}
       {canEdit && movingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#334155] flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-white">
                   Registrar Guía y Ubicación
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5 font-mono">
+                <p className="text-xs text-slate-400 mt-0.5 font-mono">
                   {movingItem.codigoSical} · {movingItem.serie}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setMovingItem(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+                className="p-1.5 text-slate-400 hover:text-white rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleConfirmMove} className="p-5 space-y-4">
-              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-md">
+              <div className="grid grid-cols-2 gap-2 p-1 bg-[#0b1120] border border-[#334155] rounded-lg">
                 <button
                   type="button"
                   onClick={() => {
                     setMoveType('ENVIO');
                     setTargetLocation('LIMA');
                   }}
-                  className={`py-1.5 text-xs font-medium rounded transition-colors ${
+                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
                     moveType === 'ENVIO'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#1e293b] text-[#38bdf8] border border-[#38bdf8]/35'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   GR de Envío (Salida)
@@ -233,10 +233,10 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                     setMoveType('RECEPCION');
                     setTargetLocation('ALM MALV');
                   }}
-                  className={`py-1.5 text-xs font-medium rounded transition-colors ${
+                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
                     moveType === 'RECEPCION'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#1e293b] text-[#38bdf8] border border-[#38bdf8]/35'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   GR de Recepción (Retorno)
@@ -245,7 +245,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     {moveType === 'ENVIO' ? 'N° GR de Envío' : 'N° GR de Recepción'}
                   </label>
                   <input
@@ -254,11 +254,11 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                     value={grNumber}
                     onChange={(e) => setGrNumber(e.target.value)}
                     placeholder="Ej. 000-141471"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] border border-[#334155] text-slate-100 placeholder:text-slate-500 rounded-lg focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Fecha
                   </label>
                   <input
@@ -266,13 +266,13 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                     required
                     value={moveDate}
                     onChange={(e) => setMoveDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] border border-[#334155] text-slate-100 rounded-lg focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-300 mb-1">
                   Nueva Ubicación Actual
                 </label>
                 <LocationField
@@ -286,17 +286,17 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#334155]">
                 <button
                   type="button"
                   onClick={() => setMovingItem(null)}
-                  className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50"
+                  className="px-4 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033]"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800"
+                  className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-[#061325] rounded-lg hover:bg-[#7dd3fc]"
                 >
                   Actualizar Guía
                 </button>

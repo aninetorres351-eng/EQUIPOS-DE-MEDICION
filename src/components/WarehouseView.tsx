@@ -103,26 +103,26 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Sub-navigation */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="bg-[#1e293b] border border-[#334155] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-white">
             Stock, Disponibilidad y Custodia
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Controla qué equipos están disponibles en almacén, cuáles quedaron
             sin stock por asignación y devuelve unidades al almacén.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto max-w-full">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md overflow-x-auto max-w-full">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#0b1120] border border-[#334155] rounded-lg overflow-x-auto max-w-full">
             <button
               type="button"
               onClick={() => setSubTab('stock')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 subTab === 'stock'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1e293b] text-[#38bdf8] border border-[#38bdf8]/35'
+                  : 'text-slate-400 border border-transparent hover:text-slate-100'
               }`}
             >
               <Boxes className="w-3.5 h-3.5" />
@@ -131,10 +131,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             <button
               type="button"
               onClick={() => setSubTab('asignaciones')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 subTab === 'asignaciones'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1e293b] text-[#38bdf8] border border-[#38bdf8]/35'
+                  : 'text-slate-400 border border-transparent hover:text-slate-100'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -143,10 +143,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             <button
               type="button"
               onClick={() => setSubTab('coordenadas')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 subTab === 'coordenadas'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1e293b] text-[#38bdf8] border border-[#38bdf8]/35'
+                  : 'text-slate-400 border border-transparent hover:text-slate-100'
               }`}
             >
               <Package className="w-3.5 h-3.5" />
@@ -159,9 +159,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             onClick={() => {
               void exportWarehouseReportExcel(items);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033] hover:border-emerald-500/40 disabled:opacity-50 whitespace-nowrap"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
             <span>Exportar Excel</span>
           </button>
         </div>
@@ -170,7 +170,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       {/* TAB 1: Stock & Disponibilidad */}
       {subTab === 'stock' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -178,18 +178,18 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar equipo o código SICAL..."
-                className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:bg-white focus:border-blue-600"
+                className="w-full pl-9 pr-3 py-1.5 text-sm bg-[#0b1120] border border-[#334155] text-slate-100 placeholder:text-slate-500 rounded-lg focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#0b1120] border border-[#334155] rounded-lg">
               <button
                 type="button"
                 onClick={() => setStockFilter('ALL')}
-                className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                   stockFilter === 'ALL'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
+                    ? 'bg-[#1e293b] text-[#38bdf8]'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 Todos
@@ -197,10 +197,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               <button
                 type="button"
                 onClick={() => setStockFilter('DISPONIBLE')}
-                className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                   stockFilter === 'DISPONIBLE'
-                    ? 'bg-white text-emerald-700 shadow-xs'
-                    : 'text-slate-600'
+                    ? 'bg-[#1e293b] text-[#10b981]'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 Disponibles
@@ -208,10 +208,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               <button
                 type="button"
                 onClick={() => setStockFilter('SIN_STOCK')}
-                className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                   stockFilter === 'SIN_STOCK'
-                    ? 'bg-white text-red-700 shadow-xs'
-                    : 'text-slate-600'
+                    ? 'bg-[#1e293b] text-[#ef4444]'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 Sin Stock
@@ -219,50 +219,58 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl overflow-hidden shadow-lg">
+            <div className="overflow-x-auto grid-scroll">
               <table className="w-full border-collapse text-left text-[13px]">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
-                    <th className="px-4 py-2.5">Equipo / Descripción</th>
-                    <th className="px-4 py-2.5">Códigos SICAL</th>
-                    <th className="px-4 py-2.5 text-right">Total</th>
-                    <th className="px-4 py-2.5 text-right">
+                  <tr className="bg-[#0f172a] border-b border-[#334155] text-xs font-semibold text-slate-300">
+                    <th className="px-4 py-3">Equipo / Descripción</th>
+                    <th className="px-4 py-3">Códigos SICAL</th>
+                    <th className="px-4 py-3 text-right">Total</th>
+                    <th className="px-4 py-3 text-right">
                       Disponibles (Almacén)
                     </th>
-                    <th className="px-4 py-2.5 text-right">Asignados</th>
-                    <th className="px-4 py-2.5">Estado de Stock</th>
-                    <th className="px-4 py-2.5 text-right">Acción</th>
+                    <th className="px-4 py-3 text-right">Asignados</th>
+                    <th className="px-4 py-3">Estado de Stock</th>
+                    <th className="px-4 py-3 text-right">Acción</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#334155]/60">
                   {stockGroups.map((group) => (
-                    <tr key={group.key} className="hover:bg-slate-50/80">
-                      <td className="px-4 py-2.5 font-medium text-slate-900 max-w-[320px]">
+                    <tr key={group.key} className="hover:bg-[#26354d]/65 transition-colors">
+                      <td className="px-4 py-2.5 font-medium text-slate-100 max-w-[320px]">
                         <div className="truncate" title={group.descripcion}>
                           {group.descripcion}
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-slate-600 max-w-[180px] truncate">
+                      <td className="px-4 py-2.5 font-mono text-xs text-slate-300 max-w-[180px] truncate">
                         {group.codigos.join(', ') || '—'}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-800">
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-200">
                         {group.totalUnidades}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900">
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold text-white">
                         {group.disponibles}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-300">
                         {group.asignados}
                       </td>
-                      <td className="p-1.5 whitespace-nowrap">
+                      <td className="p-2 whitespace-nowrap">
                         {group.sinStock ? (
-                          <span className="inline-block px-2.5 py-1 text-xs font-semibold bg-red-100 text-red-800">
-                            SIN STOCK
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-xs font-semibold text-red-300">
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 rounded-full bg-[#ef4444] shadow-[0_0_8px_#ef4444]"
+                            />
+                            <span>SIN STOCK</span>
                           </span>
                         ) : (
-                          <span className="inline-block px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800">
-                            DISPONIBLE ({group.disponibles})
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 rounded-full bg-[#10b981] shadow-[0_0_8px_#10b981]"
+                            />
+                            <span>DISPONIBLE ({group.disponibles})</span>
                           </span>
                         )}
                       </td>
@@ -273,7 +281,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             onClick={() =>
                               onRequestAssign(group.availableItems[0])
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#38bdf8]/15 border border-[#38bdf8]/35 text-[#38bdf8] hover:bg-[#38bdf8]/25 rounded-md transition-colors"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Asignar unidad</span>
@@ -286,7 +294,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 group.availableItems[0] || group.items[0]
                               )
                             }
-                            className="text-xs text-slate-500 hover:text-slate-900 font-medium"
+                            className="text-xs text-slate-300 hover:text-[#38bdf8] font-medium"
                           >
                             Ver detalle
                           </button>
@@ -304,25 +312,25 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       {/* TAB 2: Assigned Equipment & Return */}
       {subTab === 'asignaciones' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-xs font-semibold text-slate-900">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl overflow-hidden shadow-lg">
+            <div className="px-4 py-3 bg-[#0f172a] border-b border-[#334155] flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-white">
                 Equipos Asignados al Personal (Sin stock en almacén)
               </h3>
-              <span className="text-xs text-slate-500 tabular-nums">
+              <span className="text-xs text-slate-400 tabular-nums">
                 {assignedItems.length} registros
               </span>
             </div>
             {assignedItems.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
+              <div className="p-8 text-center text-xs text-slate-400">
                 No hay equipos asignados todavía. Puedes asignar cualquier equipo
                 disponible desde Stock por Equipo o Inventario Maestro.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto grid-scroll">
                 <table className="w-full border-collapse text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700 bg-white">
+                    <tr className="border-b border-[#334155] text-xs font-semibold text-slate-300 bg-[#0f172a]/70">
                       <th className="px-3 py-2.5">DNI</th>
                       <th className="px-3 py-2.5">Nombre y Apellido</th>
                       <th className="px-3 py-2.5">Cargo / Área</th>
@@ -336,30 +344,30 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#334155]/60">
                     {assignedItems.map((item) => (
                       <tr
                         key={item.id}
                         onClick={() => onSelectItem(item)}
-                        className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                        className="hover:bg-[#26354d]/65 cursor-pointer transition-colors"
                       >
-                        <td className="px-3 py-2 font-mono tabular-nums text-slate-800">
+                        <td className="px-3 py-2 font-mono tabular-nums text-slate-200">
                           {item.dni || '—'}
                         </td>
-                        <td className="px-3 py-2 font-medium text-slate-900">
+                        <td className="px-3 py-2 font-medium text-white">
                           {item.nombreApellido || '—'}
                         </td>
-                        <td className="px-3 py-2 text-slate-700 text-xs">
+                        <td className="px-3 py-2 text-slate-300 text-xs">
                           {[item.cargo, item.area].filter(Boolean).join(' · ') ||
                             '—'}
                         </td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700">
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-300">
                           {formatDateDisplay(item.fechaAsignacion)}
                         </td>
-                        <td className="px-3 py-2 font-mono text-slate-800">
+                        <td className="px-3 py-2 font-mono text-slate-200">
                           {item.codigoSical}
                         </td>
-                        <td className="px-3 py-2 text-slate-900 truncate max-w-[240px]">
+                        <td className="px-3 py-2 text-slate-100 truncate max-w-[240px]">
                           {item.descripcion}
                         </td>
                         {canEdit && (
@@ -370,7 +378,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 e.stopPropagation();
                                 onReturnToWarehouse(item);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25 rounded-md transition-colors"
                             >
                               <RotateCcw className="w-3 h-3" />
                               <span>Devolver a Almacén</span>
@@ -385,27 +393,27 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             )}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-xs font-semibold text-slate-900">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl overflow-hidden shadow-lg">
+            <div className="px-4 py-3 bg-[#0f172a] border-b border-[#334155] flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-white">
                 Equipos Disponibles en Almacén para Asignar
               </h3>
-              <span className="text-xs text-emerald-700 font-medium tabular-nums">
+              <span className="text-xs text-[#10b981] font-medium tabular-nums">
                 {availableItems.length} disponibles
               </span>
             </div>
-            <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+            <div className="divide-y divide-[#334155]/60 max-h-72 overflow-y-auto grid-scroll">
               {availableItems.slice(0, 60).map((item) => (
                 <div
                   key={item.id}
                   onClick={() => onSelectItem(item)}
-                  className="px-4 py-2.5 hover:bg-blue-50/40 cursor-pointer transition-colors flex items-center justify-between gap-3"
+                  className="px-4 py-2.5 hover:bg-[#26354d]/65 cursor-pointer transition-colors flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <span className="text-xs font-mono text-slate-500 mr-2">
+                    <span className="text-xs font-mono text-[#38bdf8] mr-2">
                       {item.codigoSical}
                     </span>
-                    <span className="text-sm text-slate-900 font-medium">
+                    <span className="text-sm text-slate-100 font-medium">
                       {item.descripcion}
                     </span>
                   </div>
@@ -416,7 +424,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         e.stopPropagation();
                         onRequestAssign(item);
                       }}
-                      className="px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded shrink-0"
+                      className="px-2.5 py-1 text-xs font-medium bg-[#38bdf8]/15 border border-[#38bdf8]/35 text-[#38bdf8] hover:bg-[#38bdf8]/25 rounded-md shrink-0"
                     >
                       Asignar
                     </button>
@@ -435,10 +443,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             <button
               type="button"
               onClick={() => setSelectedContainer('ALL')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
                 selectedContainer === 'ALL'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-[#38bdf8]/15 text-[#38bdf8] border-[#38bdf8]/45'
+                  : 'bg-[#1e293b] text-slate-300 border-[#334155] hover:bg-[#26354d]'
               }`}
             >
               Todos los contenedores
@@ -448,10 +456,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 key={c}
                 type="button"
                 onClick={() => setSelectedContainer(c)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md border font-mono transition-colors ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg border font-mono transition-colors ${
                   selectedContainer === c
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-[#38bdf8]/15 text-[#38bdf8] border-[#38bdf8]/45'
+                    : 'bg-[#1e293b] text-slate-300 border-[#334155] hover:bg-[#26354d]'
                 }`}
               >
                 Contenedor {c}
@@ -463,41 +471,41 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             {groupedByCoordinate.slice(0, 40).map(([coord, groupItems]) => (
               <div
                 key={coord}
-                className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+                className="bg-[#1e293b] border border-[#334155] rounded-xl overflow-hidden shadow-lg"
               >
-                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900 font-mono">
+                <div className="px-4 py-3 bg-[#0f172a] border-b border-[#334155] flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-white font-mono">
                     {coord}
                   </span>
-                  <span className="text-xs text-slate-500 tabular-nums shrink-0">
+                  <span className="text-xs text-slate-400 tabular-nums shrink-0">
                     {groupItems.length}{' '}
                     {groupItems.length === 1 ? 'equipo' : 'equipos'}
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-[#334155]/60">
                   {groupItems.slice(0, 10).map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => onSelectItem(item)}
-                      className="w-full text-left px-4 py-2.5 hover:bg-blue-50/40 transition-colors flex items-center justify-between gap-3"
+                      className="w-full text-left px-4 py-2.5 hover:bg-[#26354d]/65 transition-colors flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-mono text-slate-500">
+                        <div className="text-xs font-mono text-slate-400">
                           #{item.indice} · {item.codigoSical} · Serie:{' '}
                           {item.serie || '—'}
                         </div>
-                        <div className="text-sm font-medium text-slate-900 truncate">
+                        <div className="text-sm font-medium text-slate-100 truncate">
                           {item.descripcion}
                         </div>
                       </div>
                       <span
                         className={`text-xs font-semibold shrink-0 ${
                           item.dni || item.nombreApellido
-                            ? 'text-red-700'
+                            ? 'text-[#ef4444]'
                             : isWarehouseLocation(item.ubicacionActual)
-                              ? 'text-emerald-700'
-                              : 'text-amber-700'
+                              ? 'text-[#10b981]'
+                              : 'text-[#38bdf8]'
                         }`}
                       >
                         {item.dni || item.nombreApellido

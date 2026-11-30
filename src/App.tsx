@@ -9,8 +9,11 @@ import {
 import {
   AlertTriangle,
   CalendarClock,
+  CheckCircle2,
+  Clock,
   FileSpreadsheet,
   History,
+  Layers,
   LayoutGrid,
   LogOut,
   Menu,
@@ -25,6 +28,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { LmtvShieldIcon } from './components/LmtvLogo';
 import {
   AssignEquipmentModal,
   AssignmentDetails,
@@ -1171,14 +1175,30 @@ export default function App() {
   };
 
   const SidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200">
-      <div className="h-14 px-5 flex items-center border-b border-slate-200 shrink-0">
-        <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
-          Control de Equipos
-        </span>
+    <div className="flex flex-col h-full bg-[#0f172a] border-r border-[#334155] text-slate-100">
+      {/* Brand Lockup: Lmtv1983 app System SVG Logo above Control de Equipos */}
+      <div className="px-4 py-4 border-b border-[#334155] shrink-0 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="shrink-0 flex items-center justify-center w-9 h-9 rounded-lg bg-[#0b1120] border border-[#38bdf8]/35 shadow-[0_0_16px_-4px_rgba(56,189,248,0.45)]">
+            <LmtvShieldIcon className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <div className="font-display text-xs font-bold tracking-tight text-white truncate">
+              Lmtv1983 app System
+            </div>
+            <div className="text-[11px] font-medium text-[#38bdf8] truncate">
+              SEPCON · 4500 F&amp;G
+            </div>
+          </div>
+        </div>
+        <div className="pt-2.5 border-t border-[#334155]/75">
+          <span className="font-display text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap block">
+            Control de Equipos
+          </span>
+        </div>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1">
+      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {NAV_ITEMS.map((nav) => {
           const Icon = nav.icon;
           const active = activeTab === nav.id;
@@ -1190,20 +1210,24 @@ export default function App() {
                 setActiveTab(nav.id);
                 setMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-[#38bdf8]/15 text-[#38bdf8] border border-[#38bdf8]/35 shadow-[0_0_16px_-6px_rgba(56,189,248,0.45)]'
+                  : 'text-slate-300 border border-transparent hover:text-white hover:bg-[#1e293b]'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{nav.label}</span>
+              <Icon
+                className={`w-4 h-4 shrink-0 ${
+                  active ? 'text-[#38bdf8]' : 'text-slate-400'
+                }`}
+              />
+              <span className="truncate">{nav.label}</span>
             </button>
           );
         })}
       </nav>
 
-      <div className="p-3 border-t border-slate-200 space-y-1">
+      <div className="p-3 border-t border-[#334155] space-y-1">
         {canEdit && (
           <button
             type="button"
@@ -1211,9 +1235,9 @@ export default function App() {
               setShowImportModal(true);
               setMobileMenuOpen(false);
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-[#1e293b] hover:text-white rounded-md transition-colors whitespace-nowrap"
           >
-            <Upload className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <Upload className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
             <span>Carga Masiva / Importar</span>
           </button>
         )}
@@ -1226,7 +1250,7 @@ export default function App() {
               filenamePrefix: 'reporte_completo_todos_equipos',
             });
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors whitespace-nowrap disabled:opacity-45"
+          className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-emerald-400 hover:bg-emerald-500/10 rounded-md transition-colors whitespace-nowrap disabled:opacity-45"
         >
           <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
           <span>Exportar Excel (Todos)</span>
@@ -1239,7 +1263,7 @@ export default function App() {
                 setShowClearModal(true);
                 setMobileMenuOpen(false);
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors whitespace-nowrap"
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-md transition-colors whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>Vaciar datos</span>
@@ -1247,7 +1271,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLoadSampleData}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-[#1e293b] rounded-md transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span>Cargar datos de ejemplo</span>
@@ -1255,19 +1279,19 @@ export default function App() {
           </>
         )}
 
-        <div className="pt-2 mt-2 border-t border-slate-100">
+        <div className="pt-2.5 mt-2 border-t border-[#334155]/80">
           {userDisplayName && (
-            <div className="px-3 pt-1 text-xs font-medium text-slate-800 truncate">
+            <div className="px-3 pt-1 text-xs font-semibold text-slate-100 truncate">
               {userDisplayName}
             </div>
           )}
-          <div className="px-3 pb-1 text-[11px] text-slate-500 truncate">
+          <div className="px-3 pb-1.5 text-[11px] text-slate-400 truncate">
             {user.email}
           </div>
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-[#1e293b] rounded-md transition-colors whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             <span>Cerrar sesión</span>
@@ -1278,9 +1302,9 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900 overflow-x-hidden">
+    <div className="min-h-screen flex bg-[#0b1120] text-slate-100 overflow-x-hidden">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-56 shrink-0 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-screen">
         {SidebarContent}
       </aside>
 
@@ -1288,15 +1312,15 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-64 max-w-[80vw] h-full z-10">
+          <div className="relative w-64 max-w-[82vw] h-full z-10">
             <button
               type="button"
               aria-label="Cerrar menú"
               onClick={() => setMobileMenuOpen(false)}
-              className="absolute right-3 top-3.5 p-1.5 text-slate-500 hover:text-slate-900"
+              className="absolute right-3 top-3.5 p-1.5 text-slate-400 hover:text-white rounded-md hover:bg-[#1e293b]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1306,30 +1330,30 @@ export default function App() {
       )}
 
       {/* Main Content Viewport */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col bg-[#0b1120]">
         {/* Top Bar Contract */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <header className="h-14 bg-[#0f172a]/90 backdrop-blur-md border-b border-[#334155] px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               aria-label="Abrir navegación"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 rounded-md hover:bg-slate-100"
+              className="lg:hidden p-1.5 text-slate-300 hover:text-white rounded-md hover:bg-[#1e293b]"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             <div className="flex items-center gap-2 text-sm truncate">
-              <span className="text-slate-500 hidden sm:inline whitespace-nowrap">
+              <span className="text-slate-400 hidden sm:inline whitespace-nowrap">
                 Control de Equipos
               </span>
               <span
-                className="text-slate-300 hidden sm:inline"
+                className="text-slate-600 hidden sm:inline"
                 aria-hidden="true"
               >
                 /
               </span>
-              <h1 className="font-display font-semibold text-slate-900 truncate">
+              <h1 className="font-display font-semibold text-white truncate">
                 {currentNav.breadcrumb}
               </h1>
             </div>
@@ -1340,30 +1364,30 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowTeamModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#26354d] hover:border-[#38bdf8]/40 transition-colors whitespace-nowrap shrink-0"
               >
-                <Share2 className="w-3.5 h-3.5 text-blue-700" />
+                <Share2 className="w-3.5 h-3.5 text-[#38bdf8]" />
                 <span className="hidden md:inline">
                   Equipo ({authorizedUsers.length + 1})
                 </span>
                 {pendingRequestsCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900">
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded">
                     +{pendingRequestsCount}
                   </span>
                 )}
               </button>
             )}
             {!canEdit && (
-              <span className="px-2.5 py-1.5 text-xs font-medium bg-slate-100 text-slate-600 rounded-md whitespace-nowrap">
+              <span className="px-2.5 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-300 rounded-lg whitespace-nowrap">
                 Solo lectura
               </span>
             )}
             <button
               type="button"
               onClick={() => setShowExportModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#26354d] hover:border-emerald-500/40 transition-colors whitespace-nowrap shrink-0"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
               <span className="hidden md:inline">Exportar Reporte</span>
               <span className="md:hidden">Excel</span>
             </button>
@@ -1374,23 +1398,23 @@ export default function App() {
                   onClick={() =>
                     setAssignModalState({ open: true, equipment: null })
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#26354d] hover:border-[#38bdf8]/40 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <UserCheck className="w-3.5 h-3.5 text-blue-700" />
+                  <UserCheck className="w-3.5 h-3.5 text-[#38bdf8]" />
                   <span>Asignar Equipo</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowImportModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#26354d] hover:border-slate-500 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <Upload className="w-3.5 h-3.5 text-slate-500" />
+                  <Upload className="w-3.5 h-3.5 text-slate-300" />
                   <span className="hidden sm:inline">Carga Masiva</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleOpenNew}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#38bdf8] text-[#061325] rounded-lg hover:bg-[#7dd3fc] shadow-[0_0_20px_-6px_rgba(56,189,248,0.6)] transition-colors whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Nuevo Equipo</span>
@@ -1405,15 +1429,15 @@ export default function App() {
           {cloudError && (
             <div
               role="alert"
-              className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 flex items-start justify-between gap-3 text-xs text-red-900"
+              className="bg-red-950/70 border border-red-500/45 rounded-xl px-4 py-3 flex items-start justify-between gap-3 text-xs text-red-100"
             >
               <div className="flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold text-red-950">
+                  <p className="font-semibold text-red-200">
                     Error al guardar en la nube
                   </p>
-                  <p className="mt-0.5 leading-relaxed text-red-800">
+                  <p className="mt-0.5 leading-relaxed text-red-200/90">
                     {cloudError}
                   </p>
                 </div>
@@ -1422,97 +1446,189 @@ export default function App() {
                 type="button"
                 aria-label="Cerrar alerta"
                 onClick={() => setCloudError('')}
-                className="p-1 text-red-500 hover:text-red-800 rounded shrink-0"
+                className="p-1 text-red-300 hover:text-white rounded shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           )}
 
-          {/* Flat 4-Column Summary Strip */}
-          <div className="bg-white border border-slate-200 rounded-lg grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-200">
+          {/* Dynamic Interactive 4-Column KPI Filter Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            {/* 1. Total Equipos (#38bdf8 Cyan) */}
             <button
               type="button"
               onClick={() => handleMetricQuickFilter('')}
-              className="p-4 text-left hover:bg-slate-50 transition-colors"
+              aria-pressed={
+                filters.estadoActual === '' && activeTab === 'inventario'
+              }
+              className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
+                filters.estadoActual === '' && activeTab === 'inventario'
+                  ? 'border-[#38bdf8]/60 shadow-[0_0_26px_-8px_rgba(56,189,248,0.45)]'
+                  : 'border-[#334155] hover:border-[#38bdf8]/45 hover:shadow-[0_0_22px_-10px_rgba(56,189,248,0.35)]'
+              }`}
             >
-              <div className="text-xs font-medium text-slate-500">
-                Total Equipos
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#38bdf8]/75 to-transparent"
+              />
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-medium text-slate-300">
+                    Total Equipos
+                  </div>
+                  <div className="text-3xl font-display font-bold text-white tabular-nums tracking-tight">
+                    {metrics.total}
+                  </div>
+                </div>
+                <div className="shrink-0 w-10 h-10 rounded-lg bg-[#38bdf8]/12 border border-[#38bdf8]/35 flex items-center justify-center shadow-[0_0_16px_-4px_rgba(56,189,248,0.4)]">
+                  <Layers className="w-5 h-5 text-[#38bdf8]" />
+                </div>
               </div>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-display font-bold text-slate-900 tabular-nums">
-                  {metrics.total}
+              <div className="mt-3 pt-2.5 border-t border-[#334155]/70 flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
+                <span>
+                  <strong className="text-[#10b981] font-semibold">
+                    {metrics.disponibles}
+                  </strong>{' '}
+                  disp.{' '}
+                  <span aria-hidden="true" className="text-slate-600">
+                    ·
+                  </span>{' '}
+                  <strong className="text-[#ef4444] font-semibold">
+                    {metrics.asignados}
+                  </strong>{' '}
+                  asign.
                 </span>
-                <span className="text-xs text-slate-500 tabular-nums">
-                  <strong className="text-emerald-700">{metrics.disponibles}</strong> disp. ·{' '}
-                  <strong className="text-red-700">{metrics.asignados}</strong> asign.
+                <span className="text-[11px] font-medium text-[#38bdf8]">
+                  Ver todos
                 </span>
               </div>
             </button>
 
+            {/* 2. Vigentes / Al día (#10b981 Emerald) */}
             <button
               type="button"
               onClick={() => handleMetricQuickFilter('VIGENTE')}
-              className={`p-4 text-left hover:bg-slate-50 transition-colors ${
+              aria-pressed={
                 filters.estadoActual === 'VIGENTE' && activeTab === 'inventario'
-                  ? 'bg-emerald-50/50'
-                  : ''
+              }
+              className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
+                filters.estadoActual === 'VIGENTE' && activeTab === 'inventario'
+                  ? 'border-[#10b981]/75 bg-[#10b981]/10 shadow-[0_0_28px_-8px_rgba(16,185,129,0.5)]'
+                  : 'border-[#334155] hover:border-[#10b981]/50 hover:shadow-[0_0_22px_-10px_rgba(16,185,129,0.35)]'
               }`}
             >
-              <div className="text-xs font-medium text-slate-500">
-                Vigentes (Al día)
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#10b981]/75 to-transparent"
+              />
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-medium text-slate-300">
+                    Vigentes / Al día
+                  </div>
+                  <div className="text-3xl font-display font-bold text-[#10b981] tabular-nums tracking-tight">
+                    {metrics.vigentes}
+                  </div>
+                </div>
+                <div className="shrink-0 w-10 h-10 rounded-lg bg-[#10b981]/15 border border-[#10b981]/35 flex items-center justify-center shadow-[0_0_16px_-4px_rgba(16,185,129,0.45)]">
+                  <CheckCircle2 className="w-5 h-5 text-[#10b981]" />
+                </div>
               </div>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-display font-bold text-emerald-700 tabular-nums">
-                  {metrics.vigentes}
-                </span>
-                <span className="text-xs text-emerald-700 font-medium">
+              <div className="mt-3 pt-2.5 border-t border-[#334155]/70 flex items-center justify-between gap-2 text-xs">
+                <span className="text-emerald-300/90 font-medium">
                   Calibración activa
+                </span>
+                <span className="text-[11px] font-medium text-[#10b981]">
+                  {filters.estadoActual === 'VIGENTE'
+                    ? 'Filtro activo'
+                    : 'Filtrar'}
                 </span>
               </div>
             </button>
 
+            {/* 3. Por Calibrar (#f59e0b Amber) */}
             <button
               type="button"
               onClick={() => handleMetricQuickFilter('POR CALIBRAR')}
-              className={`p-4 text-left hover:bg-slate-50 transition-colors ${
+              aria-pressed={
                 filters.estadoActual === 'POR CALIBRAR' &&
                 activeTab === 'inventario'
-                  ? 'bg-amber-50/50'
-                  : ''
+              }
+              className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
+                filters.estadoActual === 'POR CALIBRAR' &&
+                activeTab === 'inventario'
+                  ? 'border-[#f59e0b]/75 bg-[#f59e0b]/10 shadow-[0_0_28px_-8px_rgba(245,158,11,0.5)]'
+                  : 'border-[#334155] hover:border-[#f59e0b]/50 hover:shadow-[0_0_22px_-10px_rgba(245,158,11,0.35)]'
               }`}
             >
-              <div className="text-xs font-medium text-slate-500">
-                Por Calibrar
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#f59e0b]/75 to-transparent"
+              />
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-medium text-slate-300">
+                    Por Calibrar
+                  </div>
+                  <div className="text-3xl font-display font-bold text-[#f59e0b] tabular-nums tracking-tight">
+                    {metrics.porCalibrar}
+                  </div>
+                </div>
+                <div className="shrink-0 w-10 h-10 rounded-lg bg-[#f59e0b]/15 border border-[#f59e0b]/35 flex items-center justify-center shadow-[0_0_16px_-4px_rgba(245,158,11,0.45)]">
+                  <Clock className="w-5 h-5 text-[#f59e0b]" />
+                </div>
               </div>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-display font-bold text-amber-700 tabular-nums">
-                  {metrics.porCalibrar}
-                </span>
-                <span className="text-xs text-amber-700 font-medium">
+              <div className="mt-3 pt-2.5 border-t border-[#334155]/70 flex items-center justify-between gap-2 text-xs">
+                <span className="text-amber-300/90 font-medium">
                   Requiere programación
+                </span>
+                <span className="text-[11px] font-medium text-[#f59e0b]">
+                  {filters.estadoActual === 'POR CALIBRAR'
+                    ? 'Filtro activo'
+                    : 'Filtrar'}
                 </span>
               </div>
             </button>
 
+            {/* 4. Vencidos (#ef4444 Coral Red) */}
             <button
               type="button"
               onClick={() => handleMetricQuickFilter('VENCIDO')}
-              className={`p-4 text-left hover:bg-slate-50 transition-colors ${
+              aria-pressed={
                 filters.estadoActual === 'VENCIDO' && activeTab === 'inventario'
-                  ? 'bg-red-50/50'
-                  : ''
+              }
+              className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
+                filters.estadoActual === 'VENCIDO' && activeTab === 'inventario'
+                  ? 'border-[#ef4444]/75 bg-[#ef4444]/10 shadow-[0_0_28px_-8px_rgba(239,68,68,0.5)]'
+                  : 'border-[#334155] hover:border-[#ef4444]/50 hover:shadow-[0_0_22px_-10px_rgba(239,68,68,0.35)]'
               }`}
             >
-              <div className="text-xs font-medium text-slate-500">
-                Vencidos
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#ef4444]/75 to-transparent"
+              />
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-medium text-slate-300">
+                    Vencidos
+                  </div>
+                  <div className="text-3xl font-display font-bold text-[#ef4444] tabular-nums tracking-tight">
+                    {metrics.vencidos}
+                  </div>
+                </div>
+                <div className="shrink-0 w-10 h-10 rounded-lg bg-[#ef4444]/15 border border-[#ef4444]/35 flex items-center justify-center shadow-[0_0_16px_-4px_rgba(239,68,68,0.45)]">
+                  <AlertTriangle className="w-5 h-5 text-[#ef4444]" />
+                </div>
               </div>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-display font-bold text-red-700 tabular-nums">
-                  {metrics.vencidos}
-                </span>
-                <span className="text-xs text-red-700 font-medium">
+              <div className="mt-3 pt-2.5 border-t border-[#334155]/70 flex items-center justify-between gap-2 text-xs">
+                <span className="text-red-300/90 font-medium">
                   Fuera de vigencia
+                </span>
+                <span className="text-[11px] font-medium text-[#ef4444]">
+                  {filters.estadoActual === 'VENCIDO'
+                    ? 'Filtro activo'
+                    : 'Filtrar'}
                 </span>
               </div>
             </button>
@@ -1747,12 +1863,12 @@ export default function App() {
 
       {/* Clear All Data Confirmation Modal */}
       {showClearModal && canEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-red-700">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#334155] flex items-center justify-between">
+              <div className="flex items-center gap-2 text-red-400">
                 <Trash2 className="w-4 h-4" />
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-white">
                   Vaciar Datos en la Nube
                 </h3>
               </div>
@@ -1760,28 +1876,28 @@ export default function App() {
                 type="button"
                 aria-label="Cerrar"
                 onClick={() => setShowClearModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded"
+                className="p-1 text-slate-400 hover:text-white rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-300 leading-relaxed">
                 Elige qué información deseas eliminar de la base de datos en la
                 nube para volver a ingresar tus registros desde cero.
               </p>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-md p-3 flex items-center justify-between text-xs">
-                <span className="text-slate-600">
+              <div className="bg-[#0b1120] border border-[#334155] rounded-lg p-3 flex items-center justify-between text-xs">
+                <span className="text-slate-400">
                   Equipos actuales:{' '}
-                  <strong className="text-slate-900 tabular-nums">
+                  <strong className="text-white tabular-nums">
                     {items.length}
                   </strong>
                 </span>
-                <span className="text-slate-600">
+                <span className="text-slate-400">
                   Personal actual:{' '}
-                  <strong className="text-slate-900 tabular-nums">
+                  <strong className="text-white tabular-nums">
                     {personnel.length}
                   </strong>
                 </span>
@@ -1791,7 +1907,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleClearData('all')}
-                  className="w-full px-4 py-2.5 text-xs font-semibold bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors"
+                  className="w-full px-4 py-2.5 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-500 transition-colors"
                 >
                   Borrar todo (Equipos y Personal)
                 </button>
@@ -1799,14 +1915,14 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => handleClearData('equipment')}
-                    className="px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors"
+                    className="px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033] transition-colors"
                   >
                     Solo borrar Equipos
                   </button>
                   <button
                     type="button"
                     onClick={() => handleClearData('personnel')}
-                    className="px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors"
+                    className="px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033] transition-colors"
                   >
                     Solo borrar Personal
                   </button>
@@ -1814,11 +1930,11 @@ export default function App() {
               </div>
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+            <div className="px-5 py-3 bg-[#0f172a] border-t border-[#334155] flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowClearModal(false)}
-                className="px-4 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100"
+                className="px-4 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#26354d]"
               >
                 Cancelar
               </button>

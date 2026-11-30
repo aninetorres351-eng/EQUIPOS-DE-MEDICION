@@ -35,12 +35,12 @@ export const LocationField: React.FC<LocationFieldProps> = ({
   }, [value, options]);
 
   const selectClass = compact
-    ? 'w-full px-2 py-1 border border-slate-200 rounded bg-white text-xs focus:outline-none focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 disabled:cursor-not-allowed'
-    : 'w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 disabled:cursor-not-allowed';
+    ? 'w-full px-2 py-1 border border-[#334155] rounded bg-[#0b1120] text-slate-100 text-xs focus:outline-none focus:border-[#38bdf8] disabled:bg-[#0f172a] disabled:text-slate-400 disabled:cursor-not-allowed'
+    : 'w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8] disabled:bg-[#0f172a] disabled:text-slate-400 disabled:cursor-not-allowed';
 
   const inputClass = compact
-    ? 'w-full px-2 py-1 border border-blue-400 rounded bg-white text-xs uppercase focus:outline-none focus:border-blue-600 disabled:bg-slate-50 disabled:border-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed'
-    : 'w-full px-3 py-2 text-sm border border-blue-400 rounded-md bg-white uppercase focus:outline-none focus:border-blue-600 disabled:bg-slate-50 disabled:border-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed';
+    ? 'w-full px-2 py-1 border border-[#38bdf8]/60 rounded bg-[#0b1120] text-slate-100 placeholder:text-slate-500 text-xs uppercase focus:outline-none focus:border-[#38bdf8] disabled:bg-[#0f172a] disabled:border-[#334155] disabled:text-slate-400 disabled:cursor-not-allowed'
+    : 'w-full px-3 py-2 text-sm border border-[#38bdf8]/60 rounded-md bg-[#0b1120] text-slate-100 placeholder:text-slate-500 uppercase focus:outline-none focus:border-[#38bdf8] disabled:bg-[#0f172a] disabled:border-[#334155] disabled:text-slate-400 disabled:cursor-not-allowed';
 
   if (isCustomMode) {
     return (
@@ -68,8 +68,8 @@ export const LocationField: React.FC<LocationFieldProps> = ({
             }}
             className={
               compact
-                ? 'px-1.5 py-1 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded shrink-0'
-                : 'px-2.5 py-2 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md shrink-0'
+                ? 'px-1.5 py-1 text-[11px] font-medium text-slate-200 bg-[#1e293b] border border-[#334155] hover:bg-[#334155] rounded shrink-0 transition-colors'
+                : 'px-2.5 py-2 text-xs font-medium text-slate-200 bg-[#1e293b] border border-[#334155] hover:bg-[#334155] rounded-md shrink-0 transition-colors'
             }
             title="Volver a la lista desplegable"
           >

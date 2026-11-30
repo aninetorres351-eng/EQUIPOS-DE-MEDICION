@@ -190,24 +190,24 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label="Gestión de acceso y usuarios del equipo"
       >
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-[#334155] bg-[#0f172a] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-blue-700" />
+            <Users className="w-5 h-5 text-[#38bdf8]" />
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-100">
                 Equipo y Usuarios Autorizados
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 Crea usuarios con correo y contraseña o administra los permisos
                 del inventario en tiempo real.
               </p>
@@ -217,7 +217,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
             type="button"
             aria-label="Cerrar"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+            className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-[#1e293b] rounded transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -225,28 +225,28 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* Share link bar */}
-          <div className="bg-slate-50 border border-slate-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-[#0f172a] border border-[#334155] rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-medium text-slate-500">
+              <div className="text-[11px] font-medium text-slate-400">
                 Enlace del sistema para compartir
               </div>
-              <div className="text-xs font-mono text-slate-800 truncate">
+              <div className="text-xs font-mono text-slate-200 truncate">
                 {shareUrl}
               </div>
             </div>
             <button
               type="button"
               onClick={() => void handleCopyLink()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded hover:bg-slate-100 shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded hover:bg-[#334155] shrink-0 transition-colors"
             >
               {copiedLink ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                  <Check className="w-3.5 h-3.5 text-[#10b981]" />
                   <span>Copiado</span>
                 </>
               ) : (
                 <>
-                  <Copy className="w-3.5 h-3.5 text-slate-500" />
+                  <Copy className="w-3.5 h-3.5 text-slate-400" />
                   <span>Copiar enlace</span>
                 </>
               )}
@@ -254,14 +254,14 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
           </div>
 
           {successMsg && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 flex items-start gap-2 text-xs text-emerald-900">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+            <div className="bg-[#10b981]/10 border border-[#10b981]/40 rounded-md p-3 flex items-start gap-2 text-xs text-emerald-200">
+              <CheckCircle2 className="w-4 h-4 text-[#10b981] shrink-0 mt-0.5" />
               <span>{successMsg}</span>
             </div>
           )}
 
           {errorMsg && (
-            <div className="bg-red-50 border border-red-200 rounded-md p-3 text-xs text-red-800">
+            <div className="bg-[#ef4444]/10 border border-[#ef4444]/40 rounded-md p-3 text-xs text-red-200">
               {errorMsg}
             </div>
           )}
@@ -269,21 +269,21 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
           {/* Create User with Email & Password Form */}
           <form
             onSubmit={(e) => void handleCreateUserSubmit(e)}
-            className="border border-blue-200 bg-blue-50/30 rounded-lg p-4 space-y-3"
+            className="border border-[#38bdf8]/35 bg-[#38bdf8]/5 rounded-lg p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-blue-700" />
+              <div className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-[#38bdf8]" />
                 <span>Crear nuevo usuario con correo y contraseña</span>
               </div>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-400">
                 Sin verificación de correo
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                <label className="block text-[11px] font-medium text-slate-300 mb-1">
                   Nombre completo
                 </label>
                 <input
@@ -292,12 +292,12 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Ej. Carlos Mendoza"
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-xs bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                <label className="block text-[11px] font-medium text-slate-300 mb-1">
                   Correo (puede ser interno)
                 </label>
                 <input
@@ -306,12 +306,12 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="carlos@sepcon.pe"
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-xs bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                <label className="block text-[11px] font-medium text-slate-300 mb-1">
                   Contraseña (mínimo 6 caracteres)
                 </label>
                 <div className="relative">
@@ -322,7 +322,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
-                    className="w-full pl-3 pr-8 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full pl-3 pr-8 py-2 text-xs bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                   <button
                     type="button"
@@ -332,7 +332,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                         : 'Mostrar contraseña'
                     }
                     onClick={() => setShowNewPassword((p) => !p)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
                   >
                     {showNewPassword ? (
                       <EyeOff className="w-3.5 h-3.5" />
@@ -344,7 +344,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                <label className="block text-[11px] font-medium text-slate-300 mb-1">
                   Rol de acceso
                 </label>
                 <select
@@ -353,7 +353,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                     setNewRole(e.target.value as 'EDITOR' | 'VIEWER')
                   }
                   aria-label="Rol del nuevo usuario"
-                  className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="w-full px-2.5 py-2 text-xs bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 >
                   <option value="EDITOR">Editor (Crear, editar y asignar)</option>
                   <option value="VIEWER">Solo Lectura</option>
@@ -365,7 +365,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowGoogleInvite((v) => !v)}
-                className="text-[11px] font-medium text-blue-700 hover:underline"
+                className="text-[11px] font-medium text-[#38bdf8] hover:underline"
               >
                 {showGoogleInvite
                   ? 'Ocultar autorización por Google'
@@ -374,7 +374,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
               <button
                 type="submit"
                 disabled={busyKey !== null}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:opacity-50 transition-colors"
               >
                 {busyKey === 'create-user' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -390,10 +390,10 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
           {showGoogleInvite && (
             <form
               onSubmit={(e) => void handleAddGoogleSubmit(e)}
-              className="border border-slate-200 rounded-lg p-4 space-y-3"
+              className="border border-[#334155] bg-[#0f172a] rounded-lg p-4 space-y-3"
             >
-              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                <UserPlus className="w-3.5 h-3.5 text-slate-600" />
+              <div className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                <UserPlus className="w-3.5 h-3.5 text-[#38bdf8]" />
                 <span>Autorizar cuenta existente de Google</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
@@ -402,14 +402,14 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                   value={googleEmail}
                   onChange={(e) => setGoogleEmail(e.target.value)}
                   placeholder="correo@gmail.com"
-                  className="sm:col-span-5 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="sm:col-span-5 px-3 py-2 text-xs bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 />
                 <input
                   type="text"
                   value={googleName}
                   onChange={(e) => setGoogleName(e.target.value)}
                   placeholder="Nombre"
-                  className="sm:col-span-4 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="sm:col-span-4 px-3 py-2 text-xs bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 />
                 <select
                   value={googleRole}
@@ -417,7 +417,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                     setGoogleRole(e.target.value as 'EDITOR' | 'VIEWER')
                   }
                   aria-label="Permiso del compañero Google"
-                  className="sm:col-span-3 px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="sm:col-span-3 px-2.5 py-2 text-xs bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 >
                   <option value="EDITOR">Editor (Todo)</option>
                   <option value="VIEWER">Solo Lectura</option>
@@ -427,7 +427,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                 <button
                   type="submit"
                   disabled={busyKey !== null}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-slate-800 text-white rounded-md hover:bg-slate-900 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#1e293b] border border-[#334155] text-slate-100 rounded-md hover:bg-[#334155] disabled:opacity-50 transition-colors"
                 >
                   {busyKey === 'add-google' && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -440,21 +440,21 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
 
           {/* Pending access requests */}
           {pendingRequests.length > 0 && (
-            <div className="border border-amber-200 bg-amber-50/60 rounded-lg p-4 space-y-3">
-              <div className="text-xs font-semibold text-amber-900">
+            <div className="border border-[#f59e0b]/40 bg-[#f59e0b]/10 rounded-lg p-4 space-y-3">
+              <div className="text-xs font-semibold text-amber-200">
                 Solicitudes pendientes ({pendingRequests.length})
               </div>
               <div className="space-y-2">
                 {pendingRequests.map((req) => (
                   <div
                     key={req.uid}
-                    className="bg-white border border-amber-200 rounded-md p-3 flex flex-wrap items-center justify-between gap-2"
+                    className="bg-[#0f172a] border border-[#f59e0b]/30 rounded-md p-3 flex flex-wrap items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900">
+                      <div className="text-xs font-semibold text-slate-100">
                         {req.displayName}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-600">
+                      <div className="text-[11px] font-mono text-slate-400">
                         {req.email}
                       </div>
                     </div>
@@ -475,7 +475,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                             setBusyKey(null);
                           }
                         }}
-                        className="px-2.5 py-1 text-xs font-medium bg-blue-700 text-white rounded hover:bg-blue-800 disabled:opacity-50"
+                        className="px-2.5 py-1 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded hover:bg-sky-300 disabled:opacity-50"
                       >
                         Aprobar Editor
                       </button>
@@ -495,7 +495,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                             setBusyKey(null);
                           }
                         }}
-                        className="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded hover:bg-slate-50 disabled:opacity-50"
+                        className="px-2.5 py-1 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded hover:bg-[#334155] disabled:opacity-50"
                       >
                         Solo Lectura
                       </button>
@@ -510,7 +510,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                             setBusyKey(null);
                           }
                         }}
-                        className="px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 rounded"
+                        className="px-2 py-1 text-xs font-medium text-[#ef4444] hover:bg-[#ef4444]/15 rounded"
                       >
                         Rechazar
                       </button>
@@ -523,23 +523,23 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
 
           {/* Authorized list */}
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-slate-900">
+            <div className="text-xs font-semibold text-slate-100">
               Personas con acceso ({authorizedUsers.length + 1}/
               {MAX_WORKSPACE_MEMBERS})
             </div>
-            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+            <div className="border border-[#334155] bg-[#0f172a] rounded-lg divide-y divide-[#334155]">
               {/* Bootstrap Admin row */}
-              <div className="px-4 py-2.5 flex items-center justify-between gap-3 bg-slate-50/70">
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3 bg-[#0b1120]/60">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                    <Shield className="w-3.5 h-3.5 text-blue-700" />
+                  <div className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 text-[#38bdf8]" />
                     <span>Administrador Principal</span>
                   </div>
-                  <div className="text-[11px] font-mono text-slate-600 truncate">
+                  <div className="text-[11px] font-mono text-slate-400 truncate">
                     {BOOTSTRAP_ADMIN_EMAIL}
                   </div>
                 </div>
-                <span className="text-[11px] font-semibold px-2 py-0.5 bg-blue-50 text-blue-800">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#38bdf8]/15 border border-[#38bdf8]/35 text-[#38bdf8]">
                   ADMIN
                 </span>
               </div>
@@ -550,10 +550,10 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                   className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-slate-900 truncate">
+                    <div className="text-xs font-medium text-slate-100 truncate">
                       {m.displayName}
                     </div>
-                    <div className="text-[11px] font-mono text-slate-500 truncate">
+                    <div className="text-[11px] font-mono text-slate-400 truncate">
                       {m.email}
                     </div>
                   </div>
@@ -575,7 +575,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                           setBusyKey(null);
                         }
                       }}
-                      className="px-2 py-1 text-xs bg-white border border-slate-200 rounded text-slate-700"
+                      className="px-2 py-1 text-xs bg-[#0b1120] border border-[#334155] rounded text-slate-200 focus:outline-none focus:border-[#38bdf8]"
                     >
                       <option value="EDITOR">Editor</option>
                       <option value="VIEWER">Solo Lectura</option>
@@ -592,7 +592,7 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
                           setBusyKey(null);
                         }
                       }}
-                      className="p-1.5 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+                      className="p-1.5 text-[#ef4444] hover:bg-[#ef4444]/15 rounded disabled:opacity-50 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -603,11 +603,11 @@ export const TeamAccessModal: React.FC<TeamAccessModalProps> = ({
           </div>
         </div>
 
-        <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <div className="px-6 py-3 bg-[#0f172a] border-t border-[#334155] flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100"
+            className="px-4 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
           >
             Cerrar
           </button>

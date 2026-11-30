@@ -371,13 +371,13 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Card */}
-      <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+      <div className="bg-[#1e293b] border border-[#334155] rounded-lg p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-100">
               Base de Datos del Personal y Equipos a Cargo
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               Carga a tus trabajadores, consulta el detalle de todos los equipos
               asignados a cada trabajador y exporta reportes de cargo.
             </p>
@@ -398,9 +398,9 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   ? filteredAssignedEquipment.length === 0
                   : personnel.length === 0
               }
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#0f172a] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] disabled:opacity-50 transition-colors"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#10b981]" />
               <span>
                 {subTab === 'assignments'
                   ? 'Exportar Asignaciones (.xlsx)'
@@ -410,15 +410,15 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             <button
               type="button"
               onClick={() => setShowBulkModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#0f172a] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
             >
-              <Upload className="w-3.5 h-3.5 text-slate-500" />
+              <Upload className="w-3.5 h-3.5 text-slate-400" />
               <span>Carga Masiva / Excel</span>
             </button>
             <button
               type="button"
               onClick={openNewPerson}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 transition-colors"
             >
               <UserPlus className="w-3.5 h-3.5" />
               <span>Nuevo Trabajador</span>
@@ -427,15 +427,15 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
         </div>
 
         {/* Sub-tab Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#334155]">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#0b1120] border border-[#334155] rounded-md">
             <button
               type="button"
               onClick={() => setSubTab('directory')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 subTab === 'directory'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                  : 'text-slate-300 hover:text-slate-100'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -446,8 +446,8 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               onClick={() => setSubTab('assignments')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 subTab === 'assignments'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                  : 'text-slate-300 hover:text-slate-100'
               }`}
             >
               <ClipboardList className="w-3.5 h-3.5" />
@@ -460,7 +460,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
         {/* Filters for Directory */}
         {subTab === 'directory' && (
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#334155]">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -468,7 +468,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar por DNI, nombre, cargo o área..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:bg-white focus:border-blue-600"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
 
@@ -476,7 +476,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               aria-label="Filtrar por área"
               value={areaFilter}
               onChange={(e) => setAreaFilter(e.target.value)}
-              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600"
+              className="px-3 py-2 text-sm bg-[#0b1120] border border-[#334155] rounded-md text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="">Área: Todas</option>
               {areas.map((a) => (
@@ -492,26 +492,26 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               onChange={(e) =>
                 setEstadoFilter(e.target.value as 'ALL' | 'ACTIVO' | 'INACTIVO')
               }
-              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-blue-600"
+              className="px-3 py-2 text-sm bg-[#0b1120] border border-[#334155] rounded-md text-slate-200 focus:outline-none focus:border-[#38bdf8]"
             >
               <option value="ALL">Estado: Todos</option>
               <option value="ACTIVO">ACTIVO</option>
               <option value="INACTIVO">INACTIVO</option>
             </select>
 
-            <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-md text-slate-700 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] rounded-md text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={onlyWithEquipment}
                 onChange={(e) => setOnlyWithEquipment(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                className="rounded border-[#334155] bg-[#0b1120] text-[#38bdf8] focus:ring-[#38bdf8]"
               />
               <span>Solo con equipos a cargo</span>
             </label>
 
-            <span className="text-xs text-slate-500 ml-auto tabular-nums">
+            <span className="text-xs text-slate-400 ml-auto tabular-nums">
               Total:{' '}
-              <strong className="text-slate-900">
+              <strong className="text-slate-100">
                 {filteredPersonnel.length}
               </strong>{' '}
               {filteredPersonnel.length === 1 ? 'trabajador' : 'trabajadores'}
@@ -521,7 +521,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
         {/* Filters for Assignments Detail */}
         {subTab === 'assignments' && (
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#334155]">
             <div className="relative flex-1 min-w-[240px] max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -529,18 +529,18 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                 value={assignmentSearch}
                 onChange={(e) => setAssignmentSearch(e.target.value)}
                 placeholder="Buscar por DNI, trabajador, código SICAL, equipo, serie..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:bg-white focus:border-blue-600"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#0b1120] border border-[#334155] rounded-md">
               <button
                 type="button"
                 onClick={() => setAssignmentLayout('grouped')}
                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                   assignmentLayout === 'grouped'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
+                    ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                    : 'text-slate-300 hover:text-slate-100'
                 }`}
               >
                 Agrupado por Trabajador ({groupedAssignmentsByWorker.length})
@@ -550,8 +550,8 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                 onClick={() => setAssignmentLayout('flat')}
                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                   assignmentLayout === 'flat'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
+                    ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                    : 'text-slate-300 hover:text-slate-100'
                 }`}
               >
                 Tabla Detallada ({filteredAssignedEquipment.length})
@@ -563,14 +563,14 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
       {/* Shifted Columns Alert */}
       {hasShiftedColumns && (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-[#f59e0b]/10 border border-[#f59e0b]/40 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <div className="text-xs text-amber-900">
-              <p className="font-semibold">
+            <AlertTriangle className="w-4 h-4 text-[#f59e0b] shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-200">
+              <p className="font-semibold text-amber-100">
                 Columnas desplazadas detectadas en tu Base de Personal
               </p>
-              <p className="mt-0.5 text-amber-800">
+              <p className="mt-0.5 text-amber-200/90">
                 El DNI quedó en la columna Nombre y el Nombre en Cargo, por eso
                 no autocompleta al escribir el DNI. Puedes alinearlo
                 automáticamente o volver a pegarlo desde Excel con el selector
@@ -582,7 +582,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             <button
               type="button"
               onClick={handleFixShiftedColumns}
-              className="px-3 py-1.5 text-xs font-semibold bg-amber-700 text-white rounded-md hover:bg-amber-800 transition-colors"
+              className="px-3 py-1.5 text-xs font-semibold bg-[#f59e0b] text-slate-950 rounded-md hover:bg-amber-400 transition-colors"
             >
               Alinear columnas ahora
             </button>
@@ -593,7 +593,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                 setBulkMode('replace');
                 setShowBulkModal(true);
               }}
-              className="px-3 py-1.5 text-xs font-medium bg-white border border-amber-300 text-amber-900 rounded-md hover:bg-amber-100 transition-colors"
+              className="px-3 py-1.5 text-xs font-medium bg-[#0f172a] border border-[#f59e0b]/40 text-amber-200 rounded-md hover:bg-[#1e293b] transition-colors"
             >
               Reemplazar desde Excel
             </button>
@@ -603,15 +603,15 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
       {/* TAB 1: Personnel Directory Table */}
       {subTab === 'directory' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="bg-[#1e293b] border border-[#334155] rounded-lg overflow-hidden">
           {filteredPersonnel.length === 0 ? (
             <div className="p-12 text-center">
-              <p className="text-sm font-medium text-slate-900">
+              <p className="text-sm font-medium text-slate-100">
                 {personnel.length === 0
                   ? 'La base de personal está vacía (0 trabajadores)'
                   : 'No hay trabajadores registrados con ese criterio'}
               </p>
-              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
                 Registra a tu personal manualmente o usa la carga masiva para
                 pegar tu lista desde Excel o subir un archivo CSV.
               </p>
@@ -620,15 +620,15 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowBulkModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#0f172a] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
                   >
-                    <Upload className="w-3.5 h-3.5 text-slate-500" />
+                    <Upload className="w-3.5 h-3.5 text-slate-400" />
                     <span>Carga Masiva / Excel</span>
                   </button>
                   <button
                     type="button"
                     onClick={openNewPerson}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 transition-colors"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     <span>Registrar Trabajador</span>
@@ -640,7 +640,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-[13px]">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+                  <tr className="bg-[#0f172a] border-b border-[#334155] text-xs font-semibold text-slate-300">
                     <th className="px-4 py-2.5">DNI</th>
                     <th className="px-4 py-2.5">Nombre y Apellido</th>
                     <th className="px-4 py-2.5">Cargo</th>
@@ -650,31 +650,38 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     <th className="px-4 py-2.5 text-right">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#334155]/60">
                   {filteredPersonnel.map((person) => {
                     const count = assignedCountByPersonId.get(person.id) || 0;
                     return (
-                      <tr key={person.id} className="hover:bg-slate-50/80">
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-900 font-medium">
+                      <tr key={person.id} className="hover:bg-[#26354d]/60 transition-colors">
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-[#38bdf8] font-medium">
                           {person.dni}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-900 font-medium">
+                        <td className="px-4 py-2.5 text-slate-100 font-medium">
                           {person.nombreApellido}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-700">
+                        <td className="px-4 py-2.5 text-slate-300">
                           {person.cargo || '—'}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-700">
+                        <td className="px-4 py-2.5 text-slate-300">
                           {person.area || '—'}
                         </td>
                         <td className="px-4 py-2.5">
                           <span
-                            className={`text-xs font-semibold ${
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold border ${
                               person.estado === 'ACTIVO'
-                                ? 'text-emerald-700'
-                                : 'text-slate-400'
+                                ? 'bg-[#10b981]/15 border-[#10b981]/35 text-[#10b981]'
+                                : 'bg-slate-800 border-[#334155] text-slate-400'
                             }`}
                           >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                person.estado === 'ACTIVO'
+                                  ? 'bg-[#10b981]'
+                                  : 'bg-slate-500'
+                              }`}
+                            />
                             {person.estado}
                           </span>
                         </td>
@@ -683,14 +690,14 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setDetailPerson(person)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold text-[#38bdf8] bg-[#38bdf8]/15 border border-[#38bdf8]/30 hover:bg-[#38bdf8]/25 rounded transition-colors"
                               title="Ver detalle de equipos asignados"
                             >
                               <span>{count}</span>
                               <Eye className="w-3 h-3" />
                             </button>
                           ) : (
-                            <span className="text-slate-400">0</span>
+                            <span className="text-slate-500">0</span>
                           )}
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
@@ -699,7 +706,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setDetailPerson(person)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#0f172a] border border-[#334155] text-slate-200 hover:bg-[#334155] rounded transition-colors"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>Ver equipos ({count})</span>
@@ -709,7 +716,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onRequestAssignToPerson(person)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#38bdf8]/15 border border-[#38bdf8]/30 text-[#38bdf8] hover:bg-[#38bdf8]/25 rounded transition-colors"
                               >
                                 <UserCheck className="w-3.5 h-3.5" />
                                 <span>Asignar equipo</span>
@@ -719,7 +726,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                               type="button"
                               onClick={() => openEditPerson(person)}
                               aria-label={`Editar a ${person.nombreApellido}`}
-                              className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors"
+                              className="p-1.5 text-slate-400 hover:text-[#38bdf8] hover:bg-[#38bdf8]/15 rounded transition-colors"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -727,7 +734,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                               type="button"
                               onClick={() => onDeletePerson(person.id)}
                               aria-label={`Eliminar a ${person.nombreApellido}`}
-                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                              className="p-1.5 text-slate-400 hover:text-[#ef4444] hover:bg-[#ef4444]/15 rounded transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -747,11 +754,11 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       {subTab === 'assignments' && (
         <div className="space-y-4">
           {filteredAssignedEquipment.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-lg p-12 text-center">
-              <p className="text-sm font-medium text-slate-900">
+            <div className="bg-[#1e293b] border border-[#334155] rounded-lg p-12 text-center">
+              <p className="text-sm font-medium text-slate-100">
                 No hay equipos asignados con ese filtro
               </p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-slate-400 mt-1">
                 Asigna equipos desde el Inventario o desde el Directorio de
                 Personal para ver aquí el detalle completo por trabajador.
               </p>
@@ -761,29 +768,29 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               {groupedAssignmentsByWorker.map((group) => (
                 <div
                   key={group.key}
-                  className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+                  className="bg-[#1e293b] border border-[#334155] rounded-lg overflow-hidden"
                 >
-                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="px-4 py-3 bg-[#0f172a] border-b border-[#334155] flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-mono font-semibold text-slate-900">
+                        <span className="font-mono font-semibold text-[#38bdf8]">
                           DNI: {group.dni || '—'}
                         </span>
-                        <span className="text-slate-300" aria-hidden="true">
+                        <span className="text-slate-600" aria-hidden="true">
                           ·
                         </span>
-                        <span className="text-sm font-semibold text-slate-900">
+                        <span className="text-sm font-semibold text-slate-100">
                           {group.nombreApellido || 'Sin nombre'}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
+                      <div className="text-xs text-slate-400 mt-0.5">
                         {[group.cargo, group.area].filter(Boolean).join(' · ') ||
                           'Sin cargo / área registrada'}
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-700 tabular-nums mr-1">
+                      <span className="text-xs font-semibold text-slate-300 tabular-nums mr-1">
                         {group.items.length}{' '}
                         {group.items.length === 1 ? 'equipo' : 'equipos'}
                       </span>
@@ -795,9 +802,9 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                             filenamePrefix: `cargo_${group.dni || 'trabajador'}`,
                           });
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded hover:bg-slate-100"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded hover:bg-[#334155] transition-colors"
                       >
-                        <FileSpreadsheet className="w-3 h-3 text-emerald-700" />
+                        <FileSpreadsheet className="w-3 h-3 text-[#10b981]" />
                         <span>Exportar cargo Excel</span>
                       </button>
                       {group.personObj && group.personObj.estado === 'ACTIVO' && (
@@ -807,7 +814,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                             group.personObj &&
                             onRequestAssignToPerson(group.personObj)
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#38bdf8]/15 border border-[#38bdf8]/30 text-[#38bdf8] hover:bg-[#38bdf8]/25 rounded transition-colors"
                         >
                           <UserCheck className="w-3 h-3" />
                           <span>Asignar otro</span>
@@ -819,7 +826,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-[13px]">
                       <thead>
-                        <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700 bg-white">
+                        <tr className="border-b border-[#334155] text-xs font-semibold text-slate-300 bg-[#0b1120]">
                           <th className="px-3 py-2 text-right w-14">Ítem</th>
                           <th className="px-3 py-2">Código SICAL</th>
                           <th className="px-3 py-2">Descripción del Equipo</th>
@@ -834,54 +841,54 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                           <th className="px-3 py-2 text-right">Acciones</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-[#334155]/60">
                         {group.items.map((eq) => {
                           const dg = calculateDG(eq.vencimientoCalibracion);
                           return (
                             <tr
                               key={eq.id}
                               onClick={() => onSelectEquipment(eq)}
-                              className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                              className="hover:bg-[#26354d]/60 cursor-pointer transition-colors"
                             >
-                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500">
+                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-400">
                                 {eq.indice}
                               </td>
-                              <td className="px-3 py-2 font-mono text-slate-900 font-medium whitespace-nowrap">
+                              <td className="px-3 py-2 font-mono text-[#38bdf8] font-medium whitespace-nowrap">
                                 {eq.codigoSical}
                               </td>
-                              <td className="px-3 py-2 text-slate-900 font-medium max-w-[260px]">
+                              <td className="px-3 py-2 text-slate-100 font-medium max-w-[260px]">
                                 <div className="truncate" title={eq.descripcion}>
                                   {eq.descripcion}
                                 </div>
                               </td>
-                              <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
+                              <td className="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">
                                 {eq.serie || '—'}
                               </td>
-                              <td className="px-3 py-2 text-slate-600 text-xs whitespace-nowrap">
+                              <td className="px-3 py-2 text-slate-400 text-xs whitespace-nowrap">
                                 {[eq.marca, eq.modelo].filter(Boolean).join(' · ') ||
                                   '—'}
                               </td>
                               <td className="p-1.5 whitespace-nowrap">
                                 <span
-                                  className={`inline-block px-2 py-0.5 text-xs font-semibold ${
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${
                                     eq.estadoActual === 'VIGENTE'
-                                      ? 'bg-emerald-50 text-emerald-800'
+                                      ? 'bg-[#10b981]/15 border-[#10b981]/35 text-[#10b981]'
                                       : eq.estadoActual === 'POR CALIBRAR'
-                                        ? 'bg-amber-50 text-amber-800'
-                                        : 'bg-red-100 text-red-800'
+                                        ? 'bg-[#f59e0b]/15 border-[#f59e0b]/35 text-[#f59e0b]'
+                                        : 'bg-[#ef4444]/15 border-[#ef4444]/35 text-[#ef4444]'
                                   }`}
                                 >
                                   {eq.estadoActual}
                                   {dg !== null ? ` (${dg}d)` : ''}
                                 </span>
                               </td>
-                              <td className="px-3 py-2 font-mono text-xs text-slate-600 whitespace-nowrap">
+                              <td className="px-3 py-2 font-mono text-xs text-slate-300 whitespace-nowrap">
                                 {eq.certificado || '—'}
                               </td>
-                              <td className="px-3 py-2 text-xs font-medium text-slate-700 whitespace-nowrap">
+                              <td className="px-3 py-2 text-xs font-medium text-slate-200 whitespace-nowrap">
                                 {eq.ubicacionActual}
                               </td>
-                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
                                 {formatDateDisplay(eq.fechaAsignacion)}
                               </td>
                               <td className="px-3 py-2 text-right whitespace-nowrap">
@@ -891,7 +898,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     e.stopPropagation();
                                     onReturnToWarehouse(eq);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded transition-colors"
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-[#10b981]/15 border border-[#10b981]/30 text-[#10b981] hover:bg-[#10b981]/25 rounded transition-colors"
                                 >
                                   <RotateCcw className="w-3 h-3" />
                                   <span>Devolver</span>
@@ -907,11 +914,11 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               ))}
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="bg-[#1e293b] border border-[#334155] rounded-lg overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-[13px]">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                    <tr className="bg-[#0f172a] border-b border-[#334155] text-xs font-semibold text-slate-300 whitespace-nowrap">
                       <th className="px-3 py-2.5">DNI</th>
                       <th className="px-3 py-2.5">Trabajador</th>
                       <th className="px-3 py-2.5">Cargo / Área</th>
@@ -925,56 +932,56 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                       <th className="px-3 py-2.5 text-right">Acción</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#334155]/60">
                     {filteredAssignedEquipment.map((eq) => {
                       const dg = calculateDG(eq.vencimientoCalibracion);
                       return (
                         <tr
                           key={eq.id}
                           onClick={() => onSelectEquipment(eq)}
-                          className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                          className="hover:bg-[#26354d]/60 cursor-pointer transition-colors"
                         >
-                          <td className="px-3 py-2 font-mono tabular-nums text-slate-900 whitespace-nowrap">
+                          <td className="px-3 py-2 font-mono tabular-nums text-slate-300 whitespace-nowrap">
                             {eq.dni || '—'}
                           </td>
-                          <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
+                          <td className="px-3 py-2 font-medium text-slate-100 whitespace-nowrap">
                             {eq.nombreApellido || '—'}
                           </td>
-                          <td className="px-3 py-2 text-xs text-slate-600 max-w-[180px] truncate">
+                          <td className="px-3 py-2 text-xs text-slate-400 max-w-[180px] truncate">
                             {[eq.cargo, eq.area].filter(Boolean).join(' · ') ||
                               '—'}
                           </td>
-                          <td className="px-3 py-2 font-mono text-slate-900 whitespace-nowrap">
+                          <td className="px-3 py-2 font-mono text-[#38bdf8] whitespace-nowrap">
                             {eq.codigoSical}
                           </td>
-                          <td className="px-3 py-2 text-slate-900 max-w-[240px] truncate">
+                          <td className="px-3 py-2 text-slate-100 max-w-[240px] truncate">
                             {eq.descripcion}
                           </td>
-                          <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
+                          <td className="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">
                             {eq.serie || '—'}
                           </td>
-                          <td className="px-3 py-2 text-xs text-slate-600 whitespace-nowrap">
+                          <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">
                             {[eq.marca, eq.modelo].filter(Boolean).join(' · ') ||
                               '—'}
                           </td>
                           <td className="p-1.5 whitespace-nowrap">
                             <span
-                              className={`inline-block px-2 py-0.5 text-xs font-semibold ${
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${
                                 eq.estadoActual === 'VIGENTE'
-                                  ? 'bg-emerald-50 text-emerald-800'
+                                  ? 'bg-[#10b981]/15 border-[#10b981]/35 text-[#10b981]'
                                   : eq.estadoActual === 'POR CALIBRAR'
-                                    ? 'bg-amber-50 text-amber-800'
-                                    : 'bg-red-100 text-red-800'
+                                    ? 'bg-[#f59e0b]/15 border-[#f59e0b]/35 text-[#f59e0b]'
+                                    : 'bg-[#ef4444]/15 border-[#ef4444]/35 text-[#ef4444]'
                               }`}
                             >
                               {eq.estadoActual}
                               {dg !== null ? ` (${dg}d)` : ''}
                             </span>
                           </td>
-                          <td className="px-3 py-2 text-xs font-medium text-slate-700 whitespace-nowrap">
+                          <td className="px-3 py-2 text-xs font-medium text-slate-200 whitespace-nowrap">
                             {eq.ubicacionActual}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
                             {formatDateDisplay(eq.fechaAsignacion)}
                           </td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
@@ -984,7 +991,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                 e.stopPropagation();
                                 onReturnToWarehouse(eq);
                               }}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-[#10b981]/15 border border-[#10b981]/30 text-[#10b981] hover:bg-[#10b981]/25 rounded transition-colors"
                             >
                               <RotateCcw className="w-3 h-3" />
                               <span>Devolver</span>
@@ -1006,20 +1013,20 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
         const personItems = getEquipmentForPerson(detailPerson);
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
             onClick={() => setDetailPerson(null)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden"
+              className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden"
               role="dialog"
               aria-modal="true"
               aria-label={`Equipos asignados a ${detailPerson.nombreApellido}`}
             >
-              <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="px-6 py-4 border-b border-[#334155] bg-[#0f172a] flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-mono">
-                    <span>DNI: {detailPerson.dni}</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 font-mono">
+                    <span className="text-[#38bdf8]">DNI: {detailPerson.dni}</span>
                     <span aria-hidden="true">·</span>
                     <span>
                       {personItems.length}{' '}
@@ -1028,10 +1035,10 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         : 'equipos a cargo'}
                     </span>
                   </div>
-                  <h3 className="text-base font-semibold text-slate-900 mt-0.5">
+                  <h3 className="text-base font-semibold text-slate-100 mt-0.5">
                     {detailPerson.nombreApellido}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-400">
                     {[detailPerson.cargo, detailPerson.area]
                       .filter(Boolean)
                       .join(' · ') || 'Personal registrado'}
@@ -1048,9 +1055,9 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         filenamePrefix: `cargo_${detailPerson.dni}`,
                       });
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] disabled:opacity-50 transition-colors"
                   >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#10b981]" />
                     <span>Exportar Cargo Excel</span>
                   </button>
                   {detailPerson.estado === 'ACTIVO' && (
@@ -1061,7 +1068,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         setDetailPerson(null);
                         onRequestAssignToPerson(target);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 transition-colors"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
                       <span>Asignar otro equipo</span>
@@ -1071,7 +1078,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     type="button"
                     aria-label="Cerrar detalle"
                     onClick={() => setDetailPerson(null)}
-                    className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+                    className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-[#1e293b] rounded transition-colors"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1080,14 +1087,14 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
               <div className="flex-1 overflow-y-auto">
                 {personItems.length === 0 ? (
-                  <div className="p-12 text-center text-xs text-slate-500">
+                  <div className="p-12 text-center text-xs text-slate-400">
                     Este trabajador no tiene equipos asignados actualmente.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-[13px]">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        <tr className="bg-[#0b1120] border-b border-[#334155] text-xs font-semibold text-slate-300 whitespace-nowrap">
                           <th className="px-3 py-2.5 text-right">Ítem</th>
                           <th className="px-3 py-2.5">Código SICAL</th>
                           <th className="px-3 py-2.5">
@@ -1105,7 +1112,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                           <th className="px-3 py-2.5 text-right">Acciones</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-[#334155]/60">
                         {personItems.map((eq) => {
                           const dg = calculateDG(eq.vencimientoCalibracion);
                           return (
@@ -1115,50 +1122,50 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                 setDetailPerson(null);
                                 onSelectEquipment(eq);
                               }}
-                              className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                              className="hover:bg-[#26354d]/60 cursor-pointer transition-colors"
                             >
-                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500">
+                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-400">
                                 {eq.indice}
                               </td>
-                              <td className="px-3 py-2 font-mono font-medium text-slate-900 whitespace-nowrap">
+                              <td className="px-3 py-2 font-mono font-medium text-[#38bdf8] whitespace-nowrap">
                                 {eq.codigoSical}
                               </td>
-                              <td className="px-3 py-2 font-medium text-slate-900 max-w-[240px]">
+                              <td className="px-3 py-2 font-medium text-slate-100 max-w-[240px]">
                                 <div className="truncate" title={eq.descripcion}>
                                   {eq.descripcion}
                                 </div>
                               </td>
-                              <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
+                              <td className="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">
                                 {eq.serie || '—'}
                               </td>
-                              <td className="px-3 py-2 text-xs text-slate-600 whitespace-nowrap">
+                              <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">
                                 {[eq.marca, eq.modelo].filter(Boolean).join(' · ') ||
                                   '—'}
                               </td>
                               <td className="p-1.5 whitespace-nowrap">
                                 <span
-                                  className={`inline-block px-2 py-0.5 text-xs font-semibold ${
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${
                                     eq.estadoActual === 'VIGENTE'
-                                      ? 'bg-emerald-50 text-emerald-800'
+                                      ? 'bg-[#10b981]/15 border-[#10b981]/35 text-[#10b981]'
                                       : eq.estadoActual === 'POR CALIBRAR'
-                                        ? 'bg-amber-50 text-amber-800'
-                                        : 'bg-red-100 text-red-800'
+                                        ? 'bg-[#f59e0b]/15 border-[#f59e0b]/35 text-[#f59e0b]'
+                                        : 'bg-[#ef4444]/15 border-[#ef4444]/35 text-[#ef4444]'
                                   }`}
                                 >
                                   {eq.estadoActual}
                                   {dg !== null ? ` (${dg}d)` : ''}
                                 </span>
                               </td>
-                              <td className="px-3 py-2 font-mono text-xs text-slate-600 whitespace-nowrap">
+                              <td className="px-3 py-2 font-mono text-xs text-slate-300 whitespace-nowrap">
                                 {eq.certificado || '—'}
                               </td>
-                              <td className="px-3 py-2 text-xs font-medium text-slate-700 whitespace-nowrap">
+                              <td className="px-3 py-2 text-xs font-medium text-slate-200 whitespace-nowrap">
                                 {eq.ubicacionActual}
                               </td>
-                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                              <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
                                 {formatDateDisplay(eq.fechaAsignacion)}
                               </td>
-                              <td className="px-3 py-2 font-mono text-xs text-slate-600 whitespace-nowrap">
+                              <td className="px-3 py-2 font-mono text-xs text-slate-300 whitespace-nowrap">
                                 {eq.grEnvio || '—'}
                               </td>
                               <td className="px-3 py-2 text-right whitespace-nowrap">
@@ -1168,7 +1175,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     e.stopPropagation();
                                     onReturnToWarehouse(eq);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded transition-colors"
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-[#10b981]/15 border border-[#10b981]/30 text-[#10b981] hover:bg-[#10b981]/25 rounded transition-colors"
                                 >
                                   <RotateCcw className="w-3 h-3" />
                                   <span>Devolver</span>
@@ -1189,10 +1196,10 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
       {/* Single Employee Modal */}
       {editingPerson && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#334155] bg-[#0f172a] flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-100">
                 {isNewPerson
                   ? 'Registrar Nuevo Trabajador'
                   : 'Editar Datos de Personal'}
@@ -1200,7 +1207,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingPerson(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+                className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-[#1e293b] rounded transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1209,7 +1216,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
             <form onSubmit={handleSaveSingle} className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     DNI *
                   </label>
                   <input
@@ -1223,11 +1230,11 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                       })
                     }
                     placeholder="Ej. 44891203"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Estado
                   </label>
                   <select
@@ -1238,7 +1245,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         estado: e.target.value as 'ACTIVO' | 'INACTIVO',
                       })
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
                   >
                     <option value="ACTIVO">ACTIVO</option>
                     <option value="INACTIVO">INACTIVO</option>
@@ -1247,7 +1254,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-300 mb-1">
                   Nombre y Apellido *
                 </label>
                 <input
@@ -1261,12 +1268,12 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     })
                   }
                   placeholder="Ej. JUAN CARLOS PEREZ GOMEZ"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-300 mb-1">
                   Cargo
                 </label>
                 <input
@@ -1279,12 +1286,12 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     })
                   }
                   placeholder="Ej. SUPERVISOR MECANICO"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-300 mb-1">
                   Área
                 </label>
                 <input
@@ -1297,21 +1304,21 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     })
                   }
                   placeholder="Ej. CONTROL DE CALIDAD"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#334155]">
                 <button
                   type="button"
                   onClick={() => setEditingPerson(null)}
-                  className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50"
+                  className="px-4 py-2 text-xs font-medium bg-[#0f172a] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800"
+                  className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 transition-colors"
                 >
                   {isNewPerson ? 'Registrar' : 'Guardar Cambios'}
                 </button>
@@ -1323,14 +1330,14 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
       {/* Bulk Personnel Modal */}
       {showBulkModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
+          <div className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#334155] bg-[#0f172a] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-slate-900">
+                <h3 className="text-base font-semibold text-slate-100">
                   Carga Masiva de Base de Personal
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-400">
                   Ingresa múltiples trabajadores a la vez, pega desde Excel o
                   importa un CSV.
                 </p>
@@ -1339,30 +1346,30 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                 <button
                   type="button"
                   onClick={downloadPersonnelTemplateCSV}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                  <Download className="w-3.5 h-3.5 text-slate-400" />
                   <span>Plantilla Personal</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowBulkModal(false)}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+                  className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-[#1e293b] rounded transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            <div className="px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-md">
+            <div className="px-6 py-2.5 bg-[#0b1120] border-b border-[#334155] flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-1 p-1 bg-[#1e293b] border border-[#334155] rounded-md">
                 <button
                   type="button"
                   onClick={() => setBulkTab('manual')}
                   className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
                     bulkTab === 'manual'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                      : 'text-slate-300 hover:text-slate-100'
                   }`}
                 >
                   Ingreso Múltiple ({validManualBulk.length})
@@ -1372,8 +1379,8 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   onClick={() => setBulkTab('paste')}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
                     bulkTab === 'paste'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                      : 'text-slate-300 hover:text-slate-100'
                   }`}
                 >
                   <ClipboardPaste className="w-3.5 h-3.5" />
@@ -1384,8 +1391,8 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   onClick={() => setBulkTab('file')}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
                     bulkTab === 'file'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                      : 'text-slate-300 hover:text-slate-100'
                   }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -1394,7 +1401,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               </div>
 
               {bulkTab !== 'manual' && (
-                <div className="flex items-center gap-4 text-xs text-slate-700">
+                <div className="flex items-center gap-4 text-xs text-slate-300">
                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="radio"
@@ -1421,7 +1428,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               {bulkTab === 'manual' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-600">
+                    <span className="text-xs text-slate-400">
                       Llena DNI, Nombre y Apellido, Cargo y Área por cada
                       trabajador.
                     </span>
@@ -1435,16 +1442,16 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                           createEmptyBulkRow(prev.length + 3),
                         ])
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-900 text-white rounded hover:bg-slate-800"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded hover:bg-sky-300 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>+3 Filas</span>
                     </button>
                   </div>
 
-                  <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                  <div className="border border-[#334155] bg-[#0f172a] rounded-lg overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                      <thead className="bg-[#0b1120] border-b border-[#334155] text-slate-300 font-semibold">
                         <tr>
                           <th className="px-2 py-2 w-8"></th>
                           <th className="px-2 py-2 min-w-[110px]">DNI *</th>
@@ -1456,7 +1463,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                           <th className="px-2 py-2 min-w-[100px]">Estado</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-[#334155]/60">
                         {bulkRows.map((row) => (
                           <tr key={row.id}>
                             <td className="px-1.5 py-1.5 text-center">
@@ -1467,7 +1474,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     prev.filter((r) => r.id !== row.id)
                                   )
                                 }
-                                className="p-1 text-slate-400 hover:text-red-600 rounded"
+                                className="p-1 text-slate-400 hover:text-[#ef4444] rounded"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1486,7 +1493,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     )
                                   )
                                 }
-                                className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                                className="w-full px-2 py-1 font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                               />
                             </td>
                             <td className="px-1.5 py-1.5">
@@ -1506,7 +1513,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     )
                                   )
                                 }
-                                className="w-full px-2 py-1 border border-slate-200 rounded"
+                                className="w-full px-2 py-1 bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                               />
                             </td>
                             <td className="px-1.5 py-1.5">
@@ -1523,7 +1530,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     )
                                   )
                                 }
-                                className="w-full px-2 py-1 border border-slate-200 rounded"
+                                className="w-full px-2 py-1 bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                               />
                             </td>
                             <td className="px-1.5 py-1.5">
@@ -1540,7 +1547,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     )
                                   )
                                 }
-                                className="w-full px-2 py-1 border border-slate-200 rounded"
+                                className="w-full px-2 py-1 bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                               />
                             </td>
                             <td className="px-1.5 py-1.5">
@@ -1560,7 +1567,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                     )
                                   )
                                 }
-                                className="w-full px-2 py-1 border border-slate-200 rounded bg-white"
+                                className="w-full px-2 py-1 border border-[#334155] rounded bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
                               >
                                 <option value="ACTIVO">ACTIVO</option>
                                 <option value="INACTIVO">INACTIVO</option>
@@ -1576,10 +1583,10 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
               {bulkTab === 'paste' && (
                 <div className="space-y-3">
-                  <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-3">
+                  <div className="text-xs text-slate-300 bg-[#0f172a] border border-[#334155] rounded p-3">
                     Copia tus filas desde Excel y pégalas aquí abajo. El
                     sistema detectará automáticamente qué columna corresponde a{' '}
-                    <span className="font-mono font-semibold">
+                    <span className="font-mono font-semibold text-[#38bdf8]">
                       DNI · NOMBRE · CARGO · ÁREA
                     </span>{' '}
                     y podrás ajustarlo antes de guardar.
@@ -1593,18 +1600,18 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                       handleTextOrFileParsed(val);
                     }}
                     placeholder="44891203	CARLOS MENDOZA RUIZ	SUPERVISOR MECANICO	MONTAJE INDUSTRIAL"
-                    className="w-full p-3 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full p-3 text-xs font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-lg focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
               )}
 
               {bulkTab === 'file' && (
-                <label className="block border-2 border-dashed border-slate-200 hover:border-blue-500 rounded-lg p-8 text-center cursor-pointer">
+                <label className="block border-2 border-dashed border-[#334155] hover:border-[#38bdf8] bg-[#0f172a]/60 rounded-lg p-8 text-center cursor-pointer transition-colors">
                   <Upload className="w-6 h-6 text-slate-400 mx-auto mb-2" />
-                  <span className="block text-sm font-medium text-slate-900">
+                  <span className="block text-sm font-medium text-slate-100">
                     Seleccionar archivo CSV de personal
                   </span>
-                  <span className="block text-xs text-slate-500 mt-1">
+                  <span className="block text-xs text-slate-400 mt-1">
                     Columnas: DNI, NOMBRE Y APELLIDO, CARGO, AREA, ESTADO
                   </span>
                   <input
@@ -1617,13 +1624,13 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               )}
 
               {bulkTab !== 'manual' && parsedGrid && parsedGrid.rawRows.length > 0 && (
-                <div className="space-y-3 border border-slate-200 rounded-lg p-4 bg-slate-50">
+                <div className="space-y-3 border border-[#334155] rounded-lg p-4 bg-[#0f172a]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-900">
+                    <span className="text-xs font-semibold text-slate-100">
                       Mapeo de Columnas y Vista Previa ({parsedMembers.length}{' '}
                       trabajadores)
                     </span>
-                    <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={colMap.hasHeader}
@@ -1633,6 +1640,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                             hasHeader: e.target.checked,
                           }))
                         }
+                        className="rounded border-[#334155] bg-[#0b1120] text-[#38bdf8] focus:ring-[#38bdf8]"
                       />
                       <span>La primera fila es encabezado</span>
                     </label>
@@ -1650,7 +1658,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     return (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                         <div>
-                          <label className="block font-medium text-slate-700 mb-1">
+                          <label className="block font-medium text-slate-300 mb-1">
                             Columna DNI *
                           </label>
                           <select
@@ -1661,7 +1669,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                 dniCol: Number(e.target.value),
                               }))
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded"
+                            className="w-full px-2 py-1.5 bg-[#0b1120] text-slate-100 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                           >
                             <option value={-1}>-- Ninguna --</option>
                             {colOptions.map((o) => (
@@ -1673,7 +1681,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         </div>
 
                         <div>
-                          <label className="block font-medium text-slate-700 mb-1">
+                          <label className="block font-medium text-slate-300 mb-1">
                             Columna Nombre *
                           </label>
                           <select
@@ -1684,7 +1692,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                 nombreCol: Number(e.target.value),
                               }))
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded"
+                            className="w-full px-2 py-1.5 bg-[#0b1120] text-slate-100 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                           >
                             <option value={-1}>-- Ninguna --</option>
                             {colOptions.map((o) => (
@@ -1696,7 +1704,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         </div>
 
                         <div>
-                          <label className="block font-medium text-slate-700 mb-1">
+                          <label className="block font-medium text-slate-300 mb-1">
                             Columna Cargo
                           </label>
                           <select
@@ -1707,7 +1715,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                 cargoCol: Number(e.target.value),
                               }))
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded"
+                            className="w-full px-2 py-1.5 bg-[#0b1120] text-slate-100 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                           >
                             <option value={-1}>-- Ninguna --</option>
                             {colOptions.map((o) => (
@@ -1719,7 +1727,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                         </div>
 
                         <div>
-                          <label className="block font-medium text-slate-700 mb-1">
+                          <label className="block font-medium text-slate-300 mb-1">
                             Columna Área
                           </label>
                           <select
@@ -1730,7 +1738,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                                 areaCol: Number(e.target.value),
                               }))
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded"
+                            className="w-full px-2 py-1.5 bg-[#0b1120] text-slate-100 border border-[#334155] rounded focus:outline-none focus:border-[#38bdf8]"
                           >
                             <option value={-1}>-- Ninguna --</option>
                             {colOptions.map((o) => (
@@ -1745,9 +1753,9 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   })()}
 
                   {parsedMembers.length > 0 && (
-                    <div className="bg-white border border-slate-200 rounded overflow-x-auto">
+                    <div className="bg-[#0b1120] border border-[#334155] rounded overflow-x-auto">
                       <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-slate-100 border-b border-slate-200 text-slate-700">
+                        <thead className="bg-[#1e293b] border-b border-[#334155] text-slate-300">
                           <tr>
                             <th className="px-2.5 py-1.5">DNI</th>
                             <th className="px-2.5 py-1.5">Nombre y Apellido</th>
@@ -1755,19 +1763,19 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                             <th className="px-2.5 py-1.5">Área</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[#334155]/60">
                           {parsedMembers.slice(0, 5).map((m) => (
                             <tr key={m.id}>
-                              <td className="px-2.5 py-1.5 font-mono text-slate-900">
+                              <td className="px-2.5 py-1.5 font-mono text-[#38bdf8]">
                                 {m.dni || '—'}
                               </td>
-                              <td className="px-2.5 py-1.5 text-slate-900">
+                              <td className="px-2.5 py-1.5 text-slate-100">
                                 {m.nombreApellido || '—'}
                               </td>
-                              <td className="px-2.5 py-1.5 text-slate-600">
+                              <td className="px-2.5 py-1.5 text-slate-300">
                                 {m.cargo || '—'}
                               </td>
-                              <td className="px-2.5 py-1.5 text-slate-600">
+                              <td className="px-2.5 py-1.5 text-slate-300">
                                 {m.area || '—'}
                               </td>
                             </tr>
@@ -1780,11 +1788,11 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2.5">
+            <div className="px-6 py-4 border-t border-[#334155] bg-[#0f172a] flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowBulkModal(false)}
-                className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100"
+                className="px-4 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
               >
                 Cancelar
               </button>
@@ -1796,7 +1804,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                     : parsedMembers.length === 0
                 }
                 onClick={handleConfirmBulk}
-                className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed"
+                className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:bg-[#334155] disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
               >
                 Guardar Personal (
                 {bulkTab === 'manual'

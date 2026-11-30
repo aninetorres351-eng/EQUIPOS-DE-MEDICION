@@ -201,24 +201,24 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-lg overflow-hidden"
+        className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-lg overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label="Asignar equipo al personal"
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-[#334155] bg-[#0f172a] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <UserCheck className="w-4 h-4 text-blue-700" />
+            <UserCheck className="w-4 h-4 text-[#38bdf8]" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-100">
                 Asignar Equipo al Personal
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 El equipo pasará a estado asignado (sin stock disponible en
                 almacén).
               </p>
@@ -227,7 +227,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded"
+            className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-[#1e293b] rounded transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -236,16 +236,16 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {/* Equipment selector */}
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-slate-300 mb-1">
               Equipo a Asignar *
             </label>
             {initialEquipment ? (
-              <div className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-md text-xs">
-                <div className="font-mono text-slate-500">
+              <div className="px-3 py-2 bg-[#0f172a] border border-[#334155] rounded-md text-xs">
+                <div className="font-mono text-slate-400">
                   #{initialEquipment.indice} · {initialEquipment.codigoSical} ·
                   Serie: {initialEquipment.serie || '—'}
                 </div>
-                <div className="font-medium text-slate-900 mt-0.5">
+                <div className="font-medium text-slate-100 mt-0.5">
                   {initialEquipment.descripcion}
                 </div>
               </div>
@@ -254,7 +254,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
                 required
                 value={selectedEqId}
                 onChange={(e) => setSelectedEqId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
               >
                 <option value="">
                   -- Seleccionar equipo disponible en almacén (
@@ -275,13 +275,13 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
             <div
               className={`px-3 py-2.5 rounded-md border text-xs flex items-center justify-between gap-2 ${
                 stockInfo.remainingAfter === 0
-                  ? 'bg-amber-50 border-amber-200 text-amber-900'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  ? 'bg-[#f59e0b]/10 border-[#f59e0b]/40 text-amber-200'
+                  : 'bg-[#10b981]/10 border-[#10b981]/40 text-emerald-200'
               }`}
             >
               <span>
                 Stock en almacén de este equipo:{' '}
-                <strong className="font-mono">
+                <strong className="font-mono text-slate-100">
                   {stockInfo.currentlyAvailable} / {stockInfo.total}
                 </strong>
               </span>
@@ -296,13 +296,13 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
           {/* Optional quick pick from Base de Personal */}
           {activePersonnel.length > 0 && (
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
                 Seleccionar desde Base de Personal
               </label>
               <select
                 value={selectedPersonId}
                 onChange={(e) => handleSelectPerson(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
               >
                 <option value="">
                   -- Elegir trabajador ({activePersonnel.length} activos) o
@@ -320,7 +320,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
           {/* Worker fields (auto-filled on DNI match or editable directly) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
                 DNI *
               </label>
               <input
@@ -329,17 +329,17 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
                 value={dni}
                 onChange={(e) => handleDniChange(e.target.value)}
                 placeholder="Escribir DNI..."
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />
               {existsInPersonnel && (
-                <p className="text-[11px] text-emerald-700 mt-1">
+                <p className="text-[11px] text-[#10b981] mt-1">
                   Encontrado en Base de Personal
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
                 Fecha de Asignación *
               </label>
               <input
@@ -347,12 +347,12 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
                 required
                 value={fechaAsignacion}
                 onChange={(e) => setFechaAsignacion(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
                 Nombre y Apellido *
               </label>
               <input
@@ -361,12 +361,12 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
                 value={nombreApellido}
                 onChange={(e) => setNombreApellido(e.target.value)}
                 placeholder="Ej. CARLOS MENDOZA RUIZ"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
                 Cargo
               </label>
               <input
@@ -374,12 +374,12 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
                 value={cargo}
                 onChange={(e) => setCargo(e.target.value)}
                 placeholder="Ej. SUPERVISOR MECANICO"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
                 Área
               </label>
               <input
@@ -387,12 +387,12 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
                 placeholder="Ej. MONTAJE INDUSTRIAL"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-300 mb-1">
                 Ubicación Destino
               </label>
               <LocationField
@@ -408,38 +408,38 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
           </div>
 
           {!existsInPersonnel && (dni.trim() !== '' || nombreApellido.trim() !== '') && (
-            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={saveToPersonnel}
                 onChange={(e) => setSaveToPersonnel(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                className="rounded border-[#334155] bg-[#0b1120] text-[#38bdf8] focus:ring-[#38bdf8]"
               />
               <span>Guardar este trabajador en la Base de Personal</span>
             </label>
           )}
 
           {selectedEquipment && (
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-slate-400">
               Estado operativo resultante:{' '}
-              <span className="font-medium text-slate-700">
+              <span className="font-medium text-slate-200">
                 {inferEstado2(selectedEquipment.estadoActual, ubicacion)}
               </span>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#334155]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50"
+              className="px-4 py-2 text-xs font-medium bg-[#0f172a] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={!selectedEqId || (!dni.trim() && !nombreApellido.trim())}
-              className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed"
+              className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:bg-[#334155] disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
             >
               Confirmar Asignación
             </button>

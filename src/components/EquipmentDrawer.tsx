@@ -407,20 +407,20 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/25"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/75 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col"
+        className="w-full max-w-xl bg-[#1e293b] h-full shadow-2xl border-l border-[#334155] flex flex-col"
         role="dialog"
         aria-modal="true"
         aria-label={isNew ? 'Nuevo equipo' : 'Detalle del equipo'}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+        <div className="px-6 py-4 border-b border-[#334155] bg-[#0f172a] flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums">
+            <div className="flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums">
               <span>Ítem #{form.indice}</span>
               <span aria-hidden="true">·</span>
               <span>{form.codigoSical || 'Sin código SICAL'}</span>
@@ -430,10 +430,10 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                   <span
                     className={
                       dg < 0
-                        ? 'text-red-700 font-semibold'
+                        ? 'text-[#ef4444] font-semibold'
                         : dg <= 30
-                          ? 'text-amber-700 font-semibold'
-                          : 'text-emerald-700 font-semibold'
+                          ? 'text-[#f59e0b] font-semibold'
+                          : 'text-[#10b981] font-semibold'
                     }
                   >
                     DG: {dg > 0 ? `+${dg}` : dg} días
@@ -441,7 +441,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                 </>
               )}
             </div>
-            <h2 className="text-lg font-semibold text-slate-900 mt-1 truncate">
+            <h2 className="text-lg font-semibold text-slate-100 mt-1 truncate">
               {isNew
                 ? 'Registrar Nuevo Equipo'
                 : form.descripcion || 'Detalle del Equipo'}
@@ -452,14 +452,14 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar panel"
-            className="p-2 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-100 transition-colors shrink-0"
+            className="p-2 text-slate-400 hover:text-slate-100 rounded-md hover:bg-[#1e293b] transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Section Tabs */}
-        <div className="px-6 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-6 py-2.5 border-b border-[#334155] bg-[#0b1120] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 overflow-x-auto">
             {SECTIONS.map((s) => (
               <button
@@ -469,10 +469,10 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                 onClick={() => setActiveSection(s.id)}
                 className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
                   !showAllSections && activeSection === s.id
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
                     : showAllSections
-                      ? 'text-slate-400 cursor-default'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'text-slate-500 cursor-default'
+                      : 'text-slate-300 hover:text-slate-100 hover:bg-[#1e293b]'
                 }`}
               >
                 {s.label}
@@ -480,12 +480,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
             ))}
           </div>
 
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer shrink-0">
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer shrink-0">
             <input
               type="checkbox"
               checked={showAllSections}
               onChange={(e) => setShowAllSections(e.target.checked)}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              className="rounded border-[#334155] bg-[#0b1120] text-[#38bdf8] focus:ring-[#38bdf8]"
             />
             <span>Ver los 30 campos</span>
           </label>
@@ -500,8 +500,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
           {/* 1. Identificación */}
           {isVisible('identificacion') && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-semibold text-slate-900">
+              <div className="flex items-center justify-between border-b border-[#334155] pb-2">
+                <h3 className="text-sm font-semibold text-slate-100">
                   1. Identificación del Equipo
                 </h3>
                 <span className="text-xs text-slate-400">Campos 1–9</span>
@@ -509,7 +509,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Índice (Item N°)
                   </label>
                   <input
@@ -519,12 +519,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     onChange={(e) =>
                       updateField('indice', parseInt(e.target.value, 10) || 1)
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Código SICAL *
                   </label>
                   <input
@@ -533,12 +533,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.codigoSical}
                     onChange={(e) => updateField('codigoSical', e.target.value)}
                     placeholder="Ej. 8080-000-0014"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Descripción del Equipo *
                   </label>
                   <input
@@ -547,12 +547,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.descripcion}
                     onChange={(e) => updateField('descripcion', e.target.value)}
                     placeholder="Ej. MANOMETRO CON GLICERINA 0 - 3000 PSI"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Tipo
                   </label>
                   <input
@@ -560,12 +560,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.tipo}
                     onChange={(e) => updateField('tipo', e.target.value)}
                     placeholder="BIENES"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Unidad
                   </label>
                   <input
@@ -573,12 +573,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.unidad}
                     onChange={(e) => updateField('unidad', e.target.value)}
                     placeholder="UND"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Cantidad
                   </label>
                   <input
@@ -589,12 +589,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     onChange={(e) =>
                       updateField('cantidad', parseFloat(e.target.value) || 0)
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Serie
                   </label>
                   <input
@@ -602,12 +602,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.serie}
                     onChange={(e) => updateField('serie', e.target.value)}
                     placeholder="Ej. 147-5166011"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Marca
                   </label>
                   <input
@@ -615,12 +615,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.marca}
                     onChange={(e) => updateField('marca', e.target.value)}
                     placeholder="Ej. MITUTOYO"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Modelo
                   </label>
                   <input
@@ -628,7 +628,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.modelo}
                     onChange={(e) => updateField('modelo', e.target.value)}
                     placeholder="Ej. WINTERS"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
               </div>
@@ -638,15 +638,15 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
           {/* 2. Calibración */}
           {isVisible('calibracion') && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-semibold text-slate-900">
+              <div className="flex items-center justify-between border-b border-[#334155] pb-2">
+                <h3 className="text-sm font-semibold text-slate-100">
                   2. Calibración, Estado y Certificado
                 </h3>
                 <button
                   type="button"
                   onClick={handleAutoComputeCalibration}
                   disabled={!form.fechaCalibracion}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-800 disabled:text-slate-400 transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#38bdf8] hover:text-sky-300 disabled:text-slate-500 transition-colors"
                 >
                   <Calculator className="w-3.5 h-3.5" />
                   <span>Calcular vencimiento y estado</span>
@@ -655,7 +655,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Frecuencia de Calibración
                   </label>
                   <select
@@ -666,7 +666,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                         e.target.value as FrecuenciaCalibracion
                       )
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
                   >
                     <option value="ANUAL">ANUAL</option>
                     <option value="SEMESTRAL">SEMESTRAL</option>
@@ -677,7 +677,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Fecha de Calibración
                   </label>
                   <input
@@ -686,12 +686,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     onChange={(e) =>
                       updateField('fechaCalibracion', e.target.value)
                     }
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Vencimiento de Calibración
                   </label>
                   <input
@@ -700,12 +700,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     onChange={(e) =>
                       updateField('vencimientoCalibracion', e.target.value)
                     }
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Estado Actual
                   </label>
                   <select
@@ -713,7 +713,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     onChange={(e) =>
                       updateField('estadoActual', e.target.value as EstadoActual)
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
                   >
                     <option value="VIGENTE">VIGENTE</option>
                     <option value="POR CALIBRAR">POR CALIBRAR</option>
@@ -722,7 +722,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Estado Actual 2 (Detalle Operativo)
                   </label>
                   <input
@@ -730,21 +730,21 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.estadoActual2}
                     onChange={(e) => updateField('estadoActual2', e.target.value)}
                     placeholder="Ej. PENDIENTE DE ENVIO A OBRA / VENCIDO EN ALMACEN"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     DG (Días Restantes)
                   </label>
-                  <div className="px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md text-slate-800">
+                  <div className="px-3 py-2 text-sm font-mono tabular-nums bg-[#0f172a] border border-[#334155] rounded-md text-slate-200">
                     {dg === null ? 'Sin fecha de vencimiento' : `${dg} días`}
                   </div>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     N° Certificado de Calibración
                   </label>
                   <input
@@ -752,27 +752,27 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.certificado}
                     onChange={(e) => updateField('certificado', e.target.value)}
                     placeholder="Ej. CERT-LAB-2026-0842"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
               </div>
 
               {/* Certificado PDF en la nube + historial */}
-              <div className="border border-slate-200 rounded-lg bg-slate-50/70 p-4 space-y-3">
+              <div className="border border-[#334155] rounded-lg bg-[#0f172a] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-blue-700 shrink-0" />
-                      <div>
-                        <h4 className="text-xs font-semibold text-slate-900">
-                          Certificado de Calibración en PDF
-                        </h4>
-                        <p className="text-[11px] text-slate-500">
-                          Formato PDF (máximo 900 KB). Se guarda en Firestore y conserva el historial de certificados anteriores.
-                        </p>
-                      </div>
+                    <FileText className="w-4 h-4 text-[#38bdf8] shrink-0" />
+                    <div>
+                      <h4 className="text-xs font-semibold text-slate-100">
+                        Certificado de Calibración en PDF
+                      </h4>
+                      <p className="text-[11px] text-slate-400">
+                        Formato PDF (máximo 900 KB). Se guarda en Firestore y conserva el historial de certificados anteriores.
+                      </p>
                     </div>
+                  </div>
                   {certificates.length > 0 && (
-                    <span className="px-2 py-0.5 text-[11px] font-medium bg-blue-50 text-blue-700 rounded">
+                    <span className="px-2 py-0.5 text-[11px] font-medium bg-[#38bdf8]/15 border border-[#38bdf8]/30 text-[#38bdf8] rounded">
                       {certificates.length}{' '}
                       {certificates.length === 1 ? 'archivo' : 'archivos'}
                     </span>
@@ -780,10 +780,10 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                 </div>
 
                 {canEdit && (
-                  <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+                  <div className="bg-[#0b1120] border border-[#334155] rounded-md p-3 space-y-2.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        <label className="block text-[11px] font-medium text-slate-300 mb-1">
                           Fecha del Certificado PDF
                         </label>
                         <input
@@ -791,7 +791,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                           value={certCalDate}
                           onChange={(e) => setCertCalDate(e.target.value)}
                           disabled={uploadingPdf}
-                          className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-[#1e293b] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                         />
                       </div>
 
@@ -824,7 +824,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                           type="button"
                           disabled={uploadingPdf}
                           onClick={() => uploadInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:opacity-50 transition-colors"
                         >
                           <Upload className="w-3.5 h-3.5" />
                           <span>
@@ -837,7 +837,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     </div>
 
                     {uploadingPdf && (
-                      <div className="text-[11px] text-blue-700 font-medium">
+                      <div className="text-[11px] text-[#38bdf8] font-medium">
                         Procesando y guardando PDF en Firestore...
                       </div>
                     )}
@@ -845,21 +845,21 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                 )}
 
                 {pdfError && (
-                  <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-xs text-red-800">
-                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 bg-[#ef4444]/10 border border-[#ef4444]/40 rounded-md px-3 py-2 text-xs text-red-200">
+                    <AlertCircle className="w-4 h-4 text-[#ef4444] shrink-0 mt-0.5" />
                     <span>{pdfError}</span>
                   </div>
                 )}
 
                 {pdfNotice && (
-                  <div className="flex items-start gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-xs text-emerald-800">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 bg-[#10b981]/10 border border-[#10b981]/40 rounded-md px-3 py-2 text-xs text-emerald-200">
+                    <CheckCircle2 className="w-4 h-4 text-[#10b981] shrink-0 mt-0.5" />
                     <span>{pdfNotice}</span>
                   </div>
                 )}
 
                 {certificates.length === 0 ? (
-                  <div className="bg-white border border-dashed border-slate-200 rounded-md px-3 py-4 text-center text-xs text-slate-500">
+                  <div className="bg-[#0b1120] border border-dashed border-[#334155] rounded-md px-3 py-4 text-center text-xs text-slate-400">
                     Sin certificado PDF cargado para este equipo.
                   </div>
                 ) : (
@@ -870,36 +870,36 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                       return (
                         <div
                           key={cert.id}
-                          className={`bg-white border rounded-md p-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
-                            isPrimary ? 'border-blue-200' : 'border-slate-200'
+                          className={`bg-[#0b1120] border rounded-md p-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
+                            isPrimary ? 'border-[#38bdf8]/50' : 'border-[#334155]'
                           }`}
                         >
                           <div className="min-w-0 flex items-start gap-2.5">
                             <FileText
                               className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                isPrimary ? 'text-blue-700' : 'text-slate-400'
+                                isPrimary ? 'text-[#38bdf8]' : 'text-slate-400'
                               }`}
                             />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span
-                                  className="text-xs font-medium text-slate-900 truncate max-w-[230px]"
+                                  className="text-xs font-medium text-slate-100 truncate max-w-[230px]"
                                   title={cert.fileName}
                                 >
                                   {cert.fileName}
                                 </span>
                                 {isPrimary ? (
-                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 rounded">
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#10b981]/15 border border-[#10b981]/35 text-[#10b981] rounded">
                                     Vigente
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-slate-100 text-slate-600 rounded">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-[#1e293b] border border-[#334155] text-slate-300 rounded">
                                     <History className="w-2.5 h-2.5" />
                                     Historial
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                              <div className="text-[11px] text-slate-400 mt-0.5 font-mono">
                                 {cert.calibrationDate
                                   ? `Calib: ${formatDateDisplay(cert.calibrationDate)}`
                                   : 'Sin fecha de calibración'}
@@ -915,7 +915,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onPreviewPdf(form, cert.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-700 text-white hover:bg-blue-800 rounded transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-[#38bdf8] text-slate-950 hover:bg-sky-300 rounded transition-colors"
                               >
                                 <FileText className="w-3 h-3" />
                                 <span>Ver PDF</span>
@@ -928,7 +928,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                                 onClick={() =>
                                   void handlePromoteCertificate(cert.id)
                                 }
-                                className="px-2 py-1 text-[11px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 rounded transition-colors"
+                                className="px-2 py-1 text-[11px] font-medium bg-[#1e293b] border border-[#334155] text-slate-200 hover:bg-[#334155] rounded transition-colors"
                               >
                                 Usar como vigente
                               </button>
@@ -942,7 +942,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                                     setReplaceTargetId(cert.id);
                                     replaceInputRef.current?.click();
                                   }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded transition-colors"
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-[#1e293b] border border-[#334155] text-slate-200 hover:bg-[#334155] rounded transition-colors"
                                   title="Reemplazar este archivo PDF"
                                 >
                                   <RefreshCw className="w-3 h-3" />
@@ -954,7 +954,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                                   onClick={() =>
                                     void handleDeleteCertificate(cert)
                                   }
-                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 rounded transition-colors disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#ef4444] hover:bg-[#ef4444]/15 rounded transition-colors disabled:opacity-50"
                                   title="Eliminar certificado PDF"
                                 >
                                   <Trash2 className="w-3 h-3" />
@@ -977,8 +977,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
           {/* 3. Guías y Ubicación */}
           {isVisible('logistica') && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-semibold text-slate-900">
+              <div className="flex items-center justify-between border-b border-[#334155] pb-2">
+                <h3 className="text-sm font-semibold text-slate-100">
                   3. Guías de Remisión y Ubicación Actual
                 </h3>
                 <span className="text-xs text-slate-400">Campos 15–19</span>
@@ -986,7 +986,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     GR de Envío
                   </label>
                   <input
@@ -994,24 +994,24 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.grEnvio}
                     onChange={(e) => updateField('grEnvio', e.target.value)}
                     placeholder="Ej. 17700 o 000-011895"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Fecha de Envío
                   </label>
                   <input
                     type="date"
                     value={form.fechaEnvio}
                     onChange={(e) => updateField('fechaEnvio', e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     GR de Recepción
                   </label>
                   <input
@@ -1019,12 +1019,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.grRecepcion}
                     onChange={(e) => updateField('grRecepcion', e.target.value)}
                     placeholder="Ej. 000-141471"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Fecha de Recepción
                   </label>
                   <input
@@ -1033,12 +1033,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     onChange={(e) =>
                       updateField('fechaRecepcion', e.target.value)
                     }
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Ubicación Actual
                   </label>
                   <LocationField
@@ -1062,8 +1062,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
           {/* 4. Asignación de Personal */}
           {isVisible('personal') && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-semibold text-slate-900">
+              <div className="flex items-center justify-between border-b border-[#334155] pb-2">
+                <h3 className="text-sm font-semibold text-slate-100">
                   4. Asignación de Personal Responsable
                 </h3>
                 <div className="flex items-center gap-3">
@@ -1087,7 +1087,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                             estado: 'ACTIVO',
                           })
                         }
-                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 transition-colors"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:text-sky-300 transition-colors"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>Guardar en Base de Personal</span>
@@ -1097,7 +1097,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     <button
                       type="button"
                       onClick={handleClearAssignment}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-red-700 transition-colors"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-[#ef4444] transition-colors"
                     >
                       <UserMinus className="w-3.5 h-3.5" />
                       <span>Liberar asignación</span>
@@ -1107,9 +1107,9 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
               </div>
 
               {/* Quick select from company personnel directory */}
-              <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-1.5">
-                <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                  <UserCheck className="w-3.5 h-3.5 text-blue-700" />
+              <div className="bg-[#0f172a] border border-[#334155] rounded-md p-3 space-y-1.5">
+                <label className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
+                  <UserCheck className="w-3.5 h-3.5 text-[#38bdf8]" />
                   <span>Seleccionar desde la Base de Personal</span>
                 </label>
                 <select
@@ -1129,7 +1129,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                       fechaAsignacion: form.fechaAsignacion || today,
                     });
                   }}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
                 >
                   <option value="">
                     -- Elegir trabajador registrado ({personnel.filter((p) => p.estado === 'ACTIVO').length} activos) --
@@ -1146,7 +1146,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     DNI
                   </label>
                   <input
@@ -1180,22 +1180,22 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                       }
                     }}
                     placeholder="Ej. 44891203"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                   {form.dni.trim() !== '' &&
                     (findByDni(personnel, form.dni) ? (
-                      <p className="text-[11px] text-emerald-700 mt-1">
+                      <p className="text-[11px] text-[#10b981] mt-1">
                         Trabajador encontrado en Base de Personal
                       </p>
                     ) : personnel.length > 0 ? (
-                      <p className="text-[11px] text-slate-500 mt-1">
+                      <p className="text-[11px] text-slate-400 mt-1">
                         DNI no encontrado en Base de Personal
                       </p>
                     ) : null)}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Fecha de Asignación
                   </label>
                   <input
@@ -1204,12 +1204,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     onChange={(e) =>
                       updateField('fechaAsignacion', e.target.value)
                     }
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0b1120] text-slate-100 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Nombre y Apellido
                   </label>
                   <input
@@ -1219,12 +1219,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                       updateField('nombreApellido', e.target.value)
                     }
                     placeholder="Ej. CARLOS MENDOZA RUIZ"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Cargo
                   </label>
                   <input
@@ -1232,12 +1232,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.cargo}
                     onChange={(e) => updateField('cargo', e.target.value)}
                     placeholder="Ej. SUPERVISOR MECANICO"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Área
                   </label>
                   <input
@@ -1245,7 +1245,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.area}
                     onChange={(e) => updateField('area', e.target.value)}
                     placeholder="Ej. MONTAJE INDUSTRIAL"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
               </div>
@@ -1255,11 +1255,11 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
           {/* 5. Almacén */}
           {isVisible('almacen') && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-semibold text-slate-900">
+              <div className="flex items-center justify-between border-b border-[#334155] pb-2">
+                <h3 className="text-sm font-semibold text-slate-100">
                   5. Ubicación Física en Almacén
                 </h3>
-                <span className="text-xs font-mono text-slate-500">
+                <span className="text-xs font-mono text-slate-400">
                   {form.contenedor || form.estante || form.letra || form.columna
                     ? `C${form.contenedor || '-'} · E${form.estante || '-'} · ${form.letra || '-'} · Col ${form.columna || '-'}`
                     : 'Sin coordenada'}
@@ -1268,7 +1268,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Contenedor
                   </label>
                   <input
@@ -1276,12 +1276,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.contenedor}
                     onChange={(e) => updateField('contenedor', e.target.value)}
                     placeholder="1"
-                    className="w-full px-3 py-2 text-sm font-mono text-center border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono text-center bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Estante
                   </label>
                   <input
@@ -1289,12 +1289,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.estante}
                     onChange={(e) => updateField('estante', e.target.value)}
                     placeholder="6"
-                    className="w-full px-3 py-2 text-sm font-mono text-center border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono text-center bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Letra
                   </label>
                   <input
@@ -1304,12 +1304,12 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                       updateField('letra', e.target.value.toUpperCase())
                     }
                     placeholder="A"
-                    className="w-full px-3 py-2 text-sm font-mono text-center border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono text-center bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
                     Columna
                   </label>
                   <input
@@ -1317,7 +1317,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     value={form.columna}
                     onChange={(e) => updateField('columna', e.target.value)}
                     placeholder="2"
-                    className="w-full px-3 py-2 text-sm font-mono text-center border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono text-center bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />
                 </div>
               </div>
@@ -1326,7 +1326,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
         </form>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-[#334155] bg-[#0f172a] flex flex-wrap items-center justify-between gap-3">
           {!isNew && canEdit ? (
             <div className="flex items-center gap-2">
               {confirmDelete ? (
@@ -1334,14 +1334,14 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => onDelete(form.id)}
-                    className="px-3 py-1.5 text-xs font-medium bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors"
+                    className="px-3 py-1.5 text-xs font-medium bg-[#ef4444] text-white rounded-md hover:bg-red-500 transition-colors"
                   >
                     Confirmar eliminación
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+                    className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200"
                   >
                     Cancelar
                   </button>
@@ -1351,7 +1351,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 rounded-md transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#ef4444] hover:bg-[#ef4444]/15 rounded-md transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Eliminar</span>
@@ -1359,7 +1359,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => onDuplicate(form)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200/70 rounded-md transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#1e293b] rounded-md transition-colors"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Duplicar</span>
@@ -1368,7 +1368,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
               )}
             </div>
           ) : (
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-slate-400">
               {!canEdit ? 'Modo solo lectura' : null}
             </div>
           )}
@@ -1377,7 +1377,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100 transition-colors"
+              className="px-4 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
             >
               {canEdit ? 'Cancelar' : 'Cerrar'}
             </button>
@@ -1386,7 +1386,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                 type="submit"
                 form="equipment-form"
                 disabled={uploadingPdf || deletingCertId !== null}
-                className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:opacity-50 transition-colors"
+                className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:opacity-50 transition-colors"
               >
                 {isNew ? 'Registrar Equipo' : 'Guardar Cambios'}
               </button>

@@ -9,6 +9,9 @@
 @layer base {
   body {
     font-family: var(--font-sans);
+    background-color: #0b1120;
+    color: #f1f5f9;
+    color-scheme: dark;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -20,22 +23,22 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom crisp scrollbar for wide 30-column data grid */
+/* Custom crisp dark scrollbar for wide 30-column data grid */
 .grid-scroll::-webkit-scrollbar {
   height: 10px;
   width: 10px;
 }
 
 .grid-scroll::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #0b1120;
 }
 
 .grid-scroll::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #334155;
   border-radius: 5px;
-  border: 2px solid #f1f5f9;
+  border: 2px solid #0b1120;
 }
 
 .grid-scroll::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #475569;
 }

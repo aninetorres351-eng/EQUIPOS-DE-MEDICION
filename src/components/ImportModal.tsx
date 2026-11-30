@@ -213,17 +213,17 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-5">
-      <div className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-3 sm:p-5">
+      <div className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 border-b border-[#334155] bg-[#0f172a] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="w-5 h-5 text-blue-700" />
+            <FileSpreadsheet className="w-5 h-5 text-[#38bdf8]" />
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 className="text-base font-semibold text-slate-100">
                 Carga Masiva e Importación de Equipos
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 Registra varios equipos a la vez en pantalla, pega filas desde
                 Excel o importa un archivo CSV con las 30 columnas.
               </p>
@@ -234,16 +234,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             <button
               type="button"
               onClick={downloadEquipmentTemplateCSV}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
             >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <Download className="w-3.5 h-3.5 text-slate-400" />
               <span>Descargar Plantilla (30 col.)</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Cerrar modal"
-              className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-100"
+              className="p-1.5 text-slate-400 hover:text-slate-100 rounded-md hover:bg-[#1e293b] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -251,15 +251,15 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         </div>
 
         {/* Mode Tabs */}
-        <div className="px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-md">
+        <div className="px-6 py-2.5 bg-[#0b1120] border-b border-[#334155] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#1e293b] border border-[#334155] rounded-md">
             <button
               type="button"
               onClick={() => setActiveTab('manual')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
                 activeTab === 'manual'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                  : 'text-slate-300 hover:text-slate-100'
               }`}
             >
               <Table2 className="w-3.5 h-3.5" />
@@ -270,8 +270,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               onClick={() => setActiveTab('paste')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
                 activeTab === 'paste'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                  : 'text-slate-300 hover:text-slate-100'
               }`}
             >
               <ClipboardPaste className="w-3.5 h-3.5" />
@@ -282,8 +282,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               onClick={() => setActiveTab('file')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
                 activeTab === 'file'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#38bdf8] text-slate-950 font-semibold shadow-xs'
+                  : 'text-slate-300 hover:text-slate-100'
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
@@ -292,7 +292,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           </div>
 
           {activeTab !== 'manual' && (
-            <div className="flex items-center gap-4 text-xs text-slate-700">
+            <div className="flex items-center gap-4 text-xs text-slate-300">
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="radio"
@@ -321,7 +321,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {activeTab === 'manual' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-400">
                   Completa varias filas a la vez con todos los campos del
                   control. Desplaza horizontalmente la tabla para llenar guías,
                   personal asignado, certificado y coordenadas de almacén.
@@ -330,7 +330,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => addManualRows(1)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-[#0f172a] border border-[#334155] text-slate-200 rounded hover:bg-[#334155] transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>+1 Fila</span>
@@ -338,7 +338,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => addManualRows(5)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-900 text-white rounded hover:bg-slate-800"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded hover:bg-sky-300 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>+5 Filas</span>
@@ -346,10 +346,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-lg overflow-x-auto grid-scroll">
+              <div className="border border-[#334155] bg-[#0f172a] rounded-lg overflow-x-auto grid-scroll">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold whitespace-nowrap">
+                    <tr className="bg-[#0b1120] border-b border-[#334155] text-slate-300 font-semibold whitespace-nowrap">
                       <th className="px-2 py-2 w-10 text-center"></th>
                       <th className="px-2 py-2 min-w-[68px]">Índice</th>
                       <th className="px-2 py-2 min-w-[130px]">Código SICAL *</th>
@@ -385,15 +385,15 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       <th className="px-2 py-2 min-w-[75px]">Columna</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#334155]/60">
                     {manualRows.map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50/70">
+                      <tr key={row.id} className="hover:bg-[#1e293b]/70">
                         <td className="px-1.5 py-1.5 text-center">
                           <button
                             type="button"
                             onClick={() => removeManualRow(row.id)}
                             aria-label="Quitar fila"
-                            className="p-1 text-slate-400 hover:text-red-600 rounded"
+                            className="p-1 text-slate-400 hover:text-[#ef4444] rounded transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -409,7 +409,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 parseInt(e.target.value, 10) || 1
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded text-right"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8] text-right"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -424,7 +424,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -439,7 +439,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -449,7 +449,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'tipo', e.target.value)
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -459,7 +459,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'unidad', e.target.value)
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded text-center"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8] text-center"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -474,7 +474,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 parseFloat(e.target.value) || 0
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded text-right"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8] text-right"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -485,7 +485,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'serie', e.target.value)
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -496,7 +496,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'marca', e.target.value)
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -507,7 +507,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'modelo', e.target.value)
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -520,7 +520,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value as FrecuenciaCalibracion
                               )
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded bg-white"
+                            className="w-full px-2 py-1 border border-[#334155] rounded bg-[#0b1120] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38bdf8]"
                           >
                             <option value="ANUAL">ANUAL</option>
                             <option value="SEMESTRAL">SEMESTRAL</option>
@@ -540,7 +540,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -554,7 +554,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -567,7 +567,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value as EstadoActual
                               )
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded bg-white"
+                            className="w-full px-2 py-1 border border-[#334155] rounded bg-[#0b1120] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38bdf8]"
                           >
                             <option value="POR CALIBRAR">POR CALIBRAR</option>
                             <option value="VIGENTE">VIGENTE</option>
@@ -585,7 +585,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -595,7 +595,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'grEnvio', e.target.value)
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -609,7 +609,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -623,7 +623,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -637,7 +637,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -664,7 +664,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               handleAssignPersonToRow(row.id, e.target.value)
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded bg-blue-50/40 text-slate-800"
+                            className="w-full px-2 py-1 border border-[#334155] rounded bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
                           >
                             <option value="">-- Seleccionar personal --</option>
                             {activePersonnel.map((p) => (
@@ -681,7 +681,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'dni', e.target.value)
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -695,7 +695,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -705,7 +705,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'cargo', e.target.value)
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -715,7 +715,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'area', e.target.value)
                             }
-                            className="w-full px-2 py-1 border border-slate-200 rounded"
+                            className="w-full px-2 py-1 border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -729,7 +729,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -743,7 +743,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -757,7 +757,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value
                               )
                             }
-                            className="w-full px-2 py-1 font-mono text-center border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono text-center border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -767,7 +767,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'estante', e.target.value)
                             }
-                            className="w-full px-2 py-1 font-mono text-center border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono text-center border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -781,7 +781,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                                 e.target.value.toUpperCase()
                               )
                             }
-                            className="w-full px-2 py-1 font-mono text-center border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono text-center border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
@@ -791,7 +791,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             onChange={(e) =>
                               updateManualRow(row.id, 'columna', e.target.value)
                             }
-                            className="w-full px-2 py-1 font-mono text-center border border-slate-200 rounded"
+                            className="w-full px-2 py-1 font-mono text-center border border-[#334155] bg-[#0b1120] text-slate-100 placeholder:text-slate-500 rounded focus:outline-none focus:border-[#38bdf8]"
                           />
                         </td>
                       </tr>
@@ -805,7 +805,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {/* TAB 2: Paste directly from Excel */}
           {activeTab === 'paste' && (
             <div className="space-y-4">
-              <div className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-md p-3">
+              <div className="text-xs text-slate-300 leading-relaxed bg-[#0f172a] border border-[#334155] rounded-md p-3">
                 Selecciona y copia tus filas directamente en Excel (con o sin la
                 fila de encabezados) y pégalas aquí abajo. El sistema detecta
                 automáticamente las tabulaciones y las 30 columnas del control.
@@ -816,7 +816,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 value={pasteText}
                 onChange={(e) => handleParsePaste(e.target.value)}
                 placeholder="Pega aquí las filas copiadas desde Excel (Ctrl+V)..."
-                className="w-full p-3 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                className="w-full p-3 text-xs font-mono bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-lg focus:outline-none focus:border-[#38bdf8]"
               />
             </div>
           )}
@@ -824,12 +824,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {/* TAB 3: Upload CSV File */}
           {activeTab === 'file' && (
             <div className="space-y-4">
-              <label className="block border-2 border-dashed border-slate-200 hover:border-blue-500 rounded-lg p-8 text-center cursor-pointer transition-colors">
+              <label className="block border-2 border-dashed border-[#334155] hover:border-[#38bdf8] bg-[#0f172a]/60 rounded-lg p-8 text-center cursor-pointer transition-colors">
                 <Upload className="w-7 h-7 text-slate-400 mx-auto mb-2" />
-                <span className="block text-sm font-medium text-slate-900">
+                <span className="block text-sm font-medium text-slate-100">
                   {fileName || 'Haz clic para seleccionar un archivo CSV'}
                 </span>
-                <span className="block text-xs text-slate-500 mt-1">
+                <span className="block text-xs text-slate-400 mt-1">
                   Compatible con archivos CSV exportados desde Excel (coma o
                   punto y coma)
                 </span>
@@ -845,22 +845,22 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
           {/* Error & Preview for Paste / File */}
           {activeTab !== 'manual' && error && (
-            <div className="p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded">
+            <div className="p-3 text-xs text-red-200 bg-[#ef4444]/10 border border-[#ef4444]/40 rounded">
               {error}
             </div>
           )}
 
           {activeTab !== 'manual' && parsedItems.length > 0 && (
             <div className="space-y-2">
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded text-xs text-emerald-900 flex items-center justify-between">
+              <div className="p-3 bg-[#10b981]/10 border border-[#10b981]/40 rounded text-xs text-emerald-200 flex items-center justify-between">
                 <span>
-                  Vista previa: <strong>{parsedItems.length}</strong> equipos
+                  Vista previa: <strong className="text-slate-100">{parsedItems.length}</strong> equipos
                   detectados y listos para importar.
                 </span>
               </div>
-              <div className="border border-slate-200 rounded-lg overflow-x-auto max-h-56">
+              <div className="border border-[#334155] bg-[#0f172a] rounded-lg overflow-x-auto max-h-56">
                 <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                  <thead className="bg-[#0b1120] border-b border-[#334155] text-slate-300">
                     <tr>
                       <th className="px-3 py-2">Índice</th>
                       <th className="px-3 py-2">Código SICAL</th>
@@ -872,11 +872,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       <th className="px-3 py-2">Responsable</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#334155]/60 text-slate-200">
                     {parsedItems.slice(0, 20).map((item) => (
-                      <tr key={item.id}>
+                      <tr key={item.id} className="hover:bg-[#1e293b]/60">
                         <td className="px-3 py-1.5 font-mono">{item.indice}</td>
-                        <td className="px-3 py-1.5 font-mono">
+                        <td className="px-3 py-1.5 font-mono text-[#38bdf8]">
                           {item.codigoSical || '—'}
                         </td>
                         <td className="px-3 py-1.5 truncate max-w-[220px]">
@@ -901,8 +901,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <span className="text-xs text-slate-500">
+        <div className="px-6 py-4 border-t border-[#334155] bg-[#0f172a] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <span className="text-xs text-slate-400">
             {activeTab === 'manual'
               ? `${validManualRows.length} filas listas (completa Código SICAL o Descripción para incluir la fila)`
               : `${parsedItems.length} registros listos para importar`}
@@ -912,7 +912,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-100"
+              className="px-4 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
             >
               Cancelar
             </button>
@@ -920,7 +920,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               type="button"
               disabled={itemsToImport.length === 0}
               onClick={handleConfirm}
-              className="px-4 py-2 text-xs font-medium bg-blue-700 text-white rounded-md hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed"
+              className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:bg-[#334155] disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
             >
               Confirmar Carga ({itemsToImport.length})
             </button>
