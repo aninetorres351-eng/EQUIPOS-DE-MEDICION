@@ -37,7 +37,10 @@ import {
 interface PersonnelViewProps {
   personnel: PersonnelMember[];
   equipment: EquipmentItem[];
-  onSavePerson: (person: PersonnelMember, isNew: boolean) => void;
+  onSavePerson: (
+    person: PersonnelMember,
+    isNew: boolean
+  ) => void | Promise<boolean>;
   onDeletePerson: (id: string) => void;
   onBulkImportPersonnel: (
     members: PersonnelMember[],
@@ -300,10 +303,10 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
     setEditingPerson({ ...person });
   };
 
-  const handleSaveSingle = (e: React.FormEvent) => {
+  const handleSaveSingle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPerson) return;
-    onSavePerson(
+    const saved = await onSavePerson(
       {
         ...editingPerson,
         dni: editingPerson.dni.trim(),
@@ -313,7 +316,9 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
       },
       isNewPerson
     );
-    setEditingPerson(null);
+    if (saved !== false) {
+      setEditingPerson(null);
+    }
   };
 
   const validManualBulk = useMemo(

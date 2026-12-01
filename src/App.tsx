@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -48,6 +48,12 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { QrCodeModal } from './components/QrCodeModal';
 import { ReportExportModal } from './components/ReportExportModal';
 import { TeamAccessModal } from './components/TeamAccessModal';
+import {
+  ConfirmActionModal,
+  ConfirmDialogRequest,
+  ToastMetaItem,
+  ToastVariant,
+} from './components/ToastNotifications';
 import { WarehouseView } from './components/WarehouseView';
 import { INITIAL_EQUIPMENT } from './data/initialEquipment';
 import {
@@ -214,6 +220,24 @@ function formatCloudWriteError(actionLabel: string, err: unknown): string {
   return `No se pudo ${actionLabel} en Firestore: ${detail || 'error desconocido'}${locationSuffix}.`;
 }
 
+function getToastEquipmentLabel(
+  item: Pick<EquipmentItem, 'descripcion'>
+): string {
+  return item.descripcion.trim() || 'Equipo sin descripción';
+}
+
+function getToastEquipmentSical(
+  item: Pick<EquipmentItem, 'codigoSical'>
+): string {
+  return item.codigoSical.trim() || '—';
+}
+
+function getToastEquipmentSerie(
+  item: Pick<EquipmentItem, 'serie'>
+): string {
+  return item.serie.trim() || 'S/N';
+}
+
 const NAV_ITEMS: {
   id: ViewTab;
   label: string;
@@ -310,6 +334,40 @@ export default function App() {
     equipment: EquipmentItem;
     certificateId?: string;
   } | null>(null);
+  const [confirmRequest, setConfirmRequest] =
+    useState<ConfirmDialogRequest | null>(null);
+
+  const requestActionConfirmation = useCallback(
+    (params: {
+      variant: ToastVariant;
+      title: string;
+      detail: string;
+      meta: ToastMetaItem[];
+      execute: () => Promise<boolean>;
+    }): Promise<boolean> => {
+      return new Promise((resolve) => {
+        const id = `confirm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        setConfirmRequest({
+          id,
+          variant: params.variant,
+          title: params.title,
+          detail: params.detail,
+          meta: params.meta,
+          onConfirm: async () => {
+            const ok = await params.execute();
+            setConfirmRequest(null);
+            resolve(ok);
+            return ok;
+          },
+          onCancel: () => {
+            setConfirmRequest(null);
+            resolve(false);
+          },
+        });
+      });
+    },
+    []
+  );
 
   // Clean up very old keys
   useEffect(() => {
@@ -800,52 +858,52 @@ export default function App() {
     }
     const creatingNew = isNewItem;
     const prev = creatingNew ? undefined : items.find((i) => i.id === saved.id);
-    setDrawerItem(null);
-    const ok = await runCloudWrite(
-      'guardar los cambios del equipo',
-      saveEquipmentToFirestore(saved, creatingNew, allowedEmails, user.uid)
-    );
-    if (!ok) return;
+    const change = !creatingNew && prev ? classifyEquipmentChange(prev, saved) : null;
 
-    if (saved.certificadosHistorial?.length) {
-      const pendingCerts = saved.certificadosHistorial.filter(
-        (c) => c.base64Data
+    const executeSave = async (): Promise<boolean> => {
+      const ok = await runCloudWrite(
+        'guardar los cambios del equipo',
+        saveEquipmentToFirestore(saved, creatingNew, allowedEmails, user.uid)
       );
-      for (const cert of pendingCerts) {
-        const certOk = await runCloudWrite(
-          'guardar el certificado PDF en Firestore',
-          saveCertificateBase64ToFirestore({
-            equipmentId: saved.id,
-            certId: cert.id,
-            fileName: cert.fileName,
-            base64Data: cert.base64Data || '',
-            sizeBytes: cert.sizeBytes || 0,
-            calibrationDate: cert.calibrationDate,
-            uploadedBy: cert.uploadedBy,
-            allowedEmails,
-            uid: user.uid,
-          }).then(() => {})
-        );
-        if (!certOk) break;
-      }
-    }
+      if (!ok) return false;
 
-    if (creatingNew) {
-      recordAudit({
-        action: 'CREACION',
-        equipmentId: saved.id,
-        codigoSical: saved.codigoSical,
-        equipmentDescription: saved.descripcion,
-        equipmentSerie: saved.serie,
-        custodianName: saved.nombreApellido,
-        custodianDni: saved.dni,
-        details: `Nuevo equipo registrado (Ítem #${saved.indice}) · Serie: ${
-          saved.serie || '—'
-        } · Ubicación: ${saved.ubicacionActual} · Estado: ${saved.estadoActual}`,
-      });
-    } else if (prev) {
-      const change = classifyEquipmentChange(prev, saved);
-      if (change) {
+      if (saved.certificadosHistorial?.length) {
+        const pendingCerts = saved.certificadosHistorial.filter(
+          (c) => c.base64Data
+        );
+        for (const cert of pendingCerts) {
+          const certOk = await runCloudWrite(
+            'guardar el certificado PDF en Firestore',
+            saveCertificateBase64ToFirestore({
+              equipmentId: saved.id,
+              certId: cert.id,
+              fileName: cert.fileName,
+              base64Data: cert.base64Data || '',
+              sizeBytes: cert.sizeBytes || 0,
+              calibrationDate: cert.calibrationDate,
+              uploadedBy: cert.uploadedBy,
+              allowedEmails,
+              uid: user.uid,
+            }).then(() => {})
+          );
+          if (!certOk) break;
+        }
+      }
+
+      if (creatingNew) {
+        recordAudit({
+          action: 'CREACION',
+          equipmentId: saved.id,
+          codigoSical: saved.codigoSical,
+          equipmentDescription: saved.descripcion,
+          equipmentSerie: saved.serie,
+          custodianName: saved.nombreApellido,
+          custodianDni: saved.dni,
+          details: `Nuevo equipo registrado (Ítem #${saved.indice}) · Serie: ${
+            saved.serie || '—'
+          } · Ubicación: ${saved.ubicacionActual} · Estado: ${saved.estadoActual}`,
+        });
+      } else if (change) {
         recordAudit({
           action: change.action,
           equipmentId: saved.id,
@@ -854,14 +912,83 @@ export default function App() {
           equipmentSerie: saved.serie,
           custodianName:
             change.action === 'DEVOLUCION'
-              ? prev.nombreApellido
+              ? prev?.nombreApellido
               : saved.nombreApellido,
           custodianDni:
-            change.action === 'DEVOLUCION' ? prev.dni : saved.dni,
+            change.action === 'DEVOLUCION' ? prev?.dni : saved.dni,
           details: change.details,
         });
       }
+
+      setDrawerItem(null);
+      return true;
+    };
+
+    const eqLabel = getToastEquipmentLabel(saved);
+    const sicalCode = getToastEquipmentSical(saved);
+    const serieCode = getToastEquipmentSerie(saved);
+
+    if (creatingNew) {
+      await requestActionConfirmation({
+        variant: 'create-equipment',
+        title: '¿Confirmar registro de equipo?',
+        detail: `¿Deseas registrar el equipo ${eqLabel} (Código SICAL: ${sicalCode} · N° de Serie: ${serieCode}) en el Inventario Maestro?`,
+        meta: [
+          { label: 'Equipo', value: eqLabel },
+          { label: 'Código SICAL', value: sicalCode, mono: true },
+          { label: 'N° de Serie', value: serieCode, mono: true },
+          { label: 'Ubicación inicial', value: saved.ubicacionActual || '—' },
+        ],
+        execute: executeSave,
+      });
+      return;
     }
+
+    if (change?.action === 'ASIGNACION') {
+      const personName =
+        saved.nombreApellido.trim() ||
+        (saved.dni.trim() ? `DNI ${saved.dni.trim()}` : 'Trabajador');
+      await requestActionConfirmation({
+        variant: 'assign',
+        title: '¿Confirmar asignación de equipo?',
+        detail: `¿Deseas asignar el equipo ${eqLabel} (Código SICAL: ${sicalCode} · N° de Serie: ${serieCode}) a ${personName}?`,
+        meta: [
+          { label: 'Equipo', value: eqLabel },
+          { label: 'Código SICAL', value: sicalCode, mono: true },
+          { label: 'N° de Serie', value: serieCode, mono: true },
+          { label: 'Trabajador', value: personName },
+          ...(saved.dni.trim()
+            ? [{ label: 'DNI', value: saved.dni.trim(), mono: true }]
+            : []),
+        ],
+        execute: executeSave,
+      });
+      return;
+    }
+
+    if (change?.action === 'DEVOLUCION' && prev) {
+      const personName =
+        prev.nombreApellido.trim() ||
+        (prev.dni.trim() ? `DNI ${prev.dni.trim()}` : 'el trabajador');
+      await requestActionConfirmation({
+        variant: 'return',
+        title: '¿Confirmar devolución de equipo?',
+        detail: `¿Deseas registrar la devolución del equipo ${eqLabel} (Código SICAL: ${sicalCode} · N° de Serie: ${serieCode}) por parte de ${personName}?`,
+        meta: [
+          { label: 'Equipo', value: eqLabel },
+          { label: 'Código SICAL', value: sicalCode, mono: true },
+          { label: 'N° de Serie', value: serieCode, mono: true },
+          { label: 'Devuelto por', value: personName },
+          ...(prev.dni.trim()
+            ? [{ label: 'DNI', value: prev.dni.trim(), mono: true }]
+            : []),
+        ],
+        execute: executeSave,
+      });
+      return;
+    }
+
+    await executeSave();
   };
 
   const handleUpdateInline = async (updated: EquipmentItem) => {
@@ -967,24 +1094,42 @@ export default function App() {
       certificadoPdfFecha: '',
       certificadosHistorial: [],
     };
-    const ok = await runCloudWrite(
-      'duplicar el equipo',
-      saveEquipmentToFirestore(copy, true, allowedEmails, user.uid)
-    );
-    if (!ok) return;
-    setIsNewItem(false);
-    setDrawerItem(copy);
-    recordAudit({
-      action: 'CREACION',
-      equipmentId: copy.id,
-      codigoSical: copy.codigoSical,
-      equipmentDescription: copy.descripcion,
-      equipmentSerie: copy.serie,
-      custodianName: copy.nombreApellido,
-      custodianDni: copy.dni,
-      details: `Equipo duplicado desde ${
-        source.codigoSical || source.descripcion
-      } (nuevo ítem #${copy.indice})`,
+    const eqLabel = getToastEquipmentLabel(copy);
+    const sicalCode = getToastEquipmentSical(copy);
+    const serieCode = getToastEquipmentSerie(copy);
+
+    await requestActionConfirmation({
+      variant: 'create-equipment',
+      title: '¿Confirmar registro de equipo?',
+      detail: `¿Deseas registrar el equipo ${eqLabel} (Código SICAL: ${sicalCode} · N° de Serie: ${serieCode}) en el Inventario Maestro?`,
+      meta: [
+        { label: 'Equipo', value: eqLabel },
+        { label: 'Código SICAL', value: sicalCode, mono: true },
+        { label: 'N° de Serie', value: serieCode, mono: true },
+        { label: 'Ubicación inicial', value: copy.ubicacionActual || '—' },
+      ],
+      execute: async () => {
+        const ok = await runCloudWrite(
+          'duplicar el equipo',
+          saveEquipmentToFirestore(copy, true, allowedEmails, user.uid)
+        );
+        if (!ok) return false;
+        setIsNewItem(false);
+        setDrawerItem(copy);
+        recordAudit({
+          action: 'CREACION',
+          equipmentId: copy.id,
+          codigoSical: copy.codigoSical,
+          equipmentDescription: copy.descripcion,
+          equipmentSerie: copy.serie,
+          custodianName: copy.nombreApellido,
+          custodianDni: copy.dni,
+          details: `Equipo duplicado desde ${
+            source.codigoSical || source.descripcion
+          } (nuevo ítem #${copy.indice})`,
+        });
+        return true;
+      },
     });
   };
 
@@ -1088,12 +1233,41 @@ export default function App() {
     });
   };
 
-  const handleSavePerson = (person: PersonnelMember, isNew: boolean) => {
-    if (!canEdit || !user) return;
-    void runCloudWrite(
-      'guardar el trabajador',
-      savePersonnelToFirestore(person, isNew, allowedEmails, user.uid)
-    );
+  const handleSavePerson = async (
+    person: PersonnelMember,
+    isNew: boolean
+  ): Promise<boolean> => {
+    if (!canEdit || !user) return false;
+    if (!isNew) {
+      return runCloudWrite(
+        'guardar el trabajador',
+        savePersonnelToFirestore(person, false, allowedEmails, user.uid)
+      );
+    }
+
+    const personName = person.nombreApellido.trim() || 'Trabajador';
+    const personDni = person.dni.trim() || 'Sin documento';
+
+    return requestActionConfirmation({
+      variant: 'create-person',
+      title: '¿Confirmar registro de personal?',
+      detail: `¿Deseas registrar a ${personName} (DNI: ${personDni}) en la Base de Personal?`,
+      meta: [
+        { label: 'Trabajador', value: personName },
+        { label: 'DNI', value: personDni, mono: true },
+        ...(person.cargo.trim()
+          ? [{ label: 'Cargo', value: person.cargo.trim() }]
+          : []),
+        ...(person.area.trim()
+          ? [{ label: 'Área', value: person.area.trim() }]
+          : []),
+      ],
+      execute: () =>
+        runCloudWrite(
+          'guardar el trabajador',
+          savePersonnelToFirestore(person, true, allowedEmails, user.uid)
+        ),
+    });
   };
 
   const handleDeletePerson = (id: string) => {
@@ -1121,7 +1295,7 @@ export default function App() {
     );
   };
 
-  const handleQuickAddPerson = (person: PersonnelMember) => {
+  const handleQuickAddPerson = async (person: PersonnelMember) => {
     if (!canEdit || !user) return;
     if (
       personnel.some(
@@ -1130,10 +1304,28 @@ export default function App() {
     ) {
       return;
     }
-    void runCloudWrite(
-      'registrar el trabajador',
-      savePersonnelToFirestore(person, true, allowedEmails, user.uid)
-    );
+    const personName = person.nombreApellido.trim() || 'Trabajador';
+    const personDni = person.dni.trim() || 'Sin documento';
+    await requestActionConfirmation({
+      variant: 'create-person',
+      title: '¿Confirmar registro de personal?',
+      detail: `¿Deseas registrar a ${personName} (DNI: ${personDni}) en la Base de Personal?`,
+      meta: [
+        { label: 'Trabajador', value: personName },
+        { label: 'DNI', value: personDni, mono: true },
+        ...(person.cargo.trim()
+          ? [{ label: 'Cargo', value: person.cargo.trim() }]
+          : []),
+        ...(person.area.trim()
+          ? [{ label: 'Área', value: person.area.trim() }]
+          : []),
+      ],
+      execute: () =>
+        runCloudWrite(
+          'registrar el trabajador',
+          savePersonnelToFirestore(person, true, allowedEmails, user.uid)
+        ),
+    });
   };
 
   const handleConfirmAssign = async (
@@ -1141,21 +1333,10 @@ export default function App() {
     assignee: AssignmentDetails,
     fechaAsignacion: string,
     ubicacion: UbicacionActual
-  ) => {
-    if (!canEdit || !user) return;
-    if (assignee.saveToPersonnel && (assignee.dni || assignee.nombreApellido)) {
-      handleQuickAddPerson({
-        id: sanitizeDocId(`per-q-${Date.now()}`, 'per'),
-        dni: assignee.dni,
-        nombreApellido: assignee.nombreApellido,
-        cargo: assignee.cargo,
-        area: assignee.area,
-        estado: 'ACTIVO',
-      });
-    }
-
+  ): Promise<boolean> => {
+    if (!canEdit || !user) return false;
     const target = items.find((eq) => eq.id === equipmentId);
-    if (!target) return;
+    if (!target) return false;
 
     const updated: EquipmentItem = {
       ...target,
@@ -1167,24 +1348,74 @@ export default function App() {
       ubicacionActual: ubicacion,
       estadoActual2: inferEstado2(target.estadoActual, ubicacion),
     };
-    const ok = await runCloudWrite(
-      'asignar el equipo',
-      saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
-    );
-    if (!ok) return;
-    recordAudit({
-      action: 'ASIGNACION',
-      equipmentId: updated.id,
-      codigoSical: updated.codigoSical,
-      equipmentDescription: updated.descripcion,
-      equipmentSerie: updated.serie,
-      custodianName: assignee.nombreApellido,
-      custodianDni: assignee.dni,
-      details: `Asignado a ${assignee.nombreApellido || '—'} (DNI: ${
-        assignee.dni || '—'
-      }, Cargo: ${assignee.cargo || '—'}, Área: ${
-        assignee.area || '—'
-      }) · Ubicación: ${ubicacion} · Fecha: ${fechaAsignacion || '—'}`,
+
+    const eqLabel = getToastEquipmentLabel(updated);
+    const sicalCode = getToastEquipmentSical(updated);
+    const serieCode = getToastEquipmentSerie(updated);
+    const personName =
+      assignee.nombreApellido.trim() ||
+      (assignee.dni.trim() ? `DNI ${assignee.dni.trim()}` : 'Trabajador');
+
+    return requestActionConfirmation({
+      variant: 'assign',
+      title: '¿Confirmar asignación de equipo?',
+      detail: `¿Deseas asignar el equipo ${eqLabel} (Código SICAL: ${sicalCode} · N° de Serie: ${serieCode}) a ${personName}?`,
+      meta: [
+        { label: 'Equipo', value: eqLabel },
+        { label: 'Código SICAL', value: sicalCode, mono: true },
+        { label: 'N° de Serie', value: serieCode, mono: true },
+        { label: 'Trabajador', value: personName },
+        ...(assignee.dni.trim()
+          ? [{ label: 'DNI', value: assignee.dni.trim(), mono: true }]
+          : []),
+      ],
+      execute: async () => {
+        const ok = await runCloudWrite(
+          'asignar el equipo',
+          saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
+        );
+        if (!ok) return false;
+        recordAudit({
+          action: 'ASIGNACION',
+          equipmentId: updated.id,
+          codigoSical: updated.codigoSical,
+          equipmentDescription: updated.descripcion,
+          equipmentSerie: updated.serie,
+          custodianName: assignee.nombreApellido,
+          custodianDni: assignee.dni,
+          details: `Asignado a ${assignee.nombreApellido || '—'} (DNI: ${
+            assignee.dni || '—'
+          }, Cargo: ${assignee.cargo || '—'}, Área: ${
+            assignee.area || '—'
+          }) · Ubicación: ${ubicacion} · Fecha: ${fechaAsignacion || '—'}`,
+        });
+
+        if (
+          assignee.saveToPersonnel &&
+          (assignee.dni || assignee.nombreApellido) &&
+          !personnel.some(
+            (p) => p.dni.trim() !== '' && dniMatches(p.dni, assignee.dni)
+          )
+        ) {
+          await runCloudWrite(
+            'registrar el trabajador',
+            savePersonnelToFirestore(
+              {
+                id: sanitizeDocId(`per-q-${Date.now()}`, 'per'),
+                dni: assignee.dni,
+                nombreApellido: assignee.nombreApellido,
+                cargo: assignee.cargo,
+                area: assignee.area,
+                estado: 'ACTIVO',
+              },
+              true,
+              allowedEmails,
+              user.uid
+            )
+          );
+        }
+        return true;
+      },
     });
   };
 
@@ -1200,22 +1431,47 @@ export default function App() {
       ubicacionActual: 'ALM MALV',
       estadoActual2: inferEstado2(item.estadoActual, 'ALM MALV'),
     };
-    const ok = await runCloudWrite(
-      'devolver el equipo al almacén',
-      saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
-    );
-    if (!ok) return;
-    recordAudit({
-      action: 'DEVOLUCION',
-      equipmentId: item.id,
-      codigoSical: item.codigoSical,
-      equipmentDescription: item.descripcion,
-      equipmentSerie: item.serie,
-      custodianName: item.nombreApellido,
-      custodianDni: item.dni,
-      details: `Devuelto al almacén desde ${
-        item.nombreApellido || 'custodio anterior'
-      } (DNI: ${item.dni || '—'}, Área: ${item.area || '—'})`,
+
+    const eqLabel = getToastEquipmentLabel(item);
+    const sicalCode = getToastEquipmentSical(item);
+    const serieCode = getToastEquipmentSerie(item);
+    const personName =
+      item.nombreApellido.trim() ||
+      (item.dni.trim() ? `DNI ${item.dni.trim()}` : 'el trabajador');
+
+    await requestActionConfirmation({
+      variant: 'return',
+      title: '¿Confirmar devolución de equipo?',
+      detail: `¿Deseas registrar la devolución del equipo ${eqLabel} (Código SICAL: ${sicalCode} · N° de Serie: ${serieCode}) por parte de ${personName}?`,
+      meta: [
+        { label: 'Equipo', value: eqLabel },
+        { label: 'Código SICAL', value: sicalCode, mono: true },
+        { label: 'N° de Serie', value: serieCode, mono: true },
+        { label: 'Devuelto por', value: personName },
+        ...(item.dni.trim()
+          ? [{ label: 'DNI', value: item.dni.trim(), mono: true }]
+          : []),
+      ],
+      execute: async () => {
+        const ok = await runCloudWrite(
+          'devolver el equipo al almacén',
+          saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
+        );
+        if (!ok) return false;
+        recordAudit({
+          action: 'DEVOLUCION',
+          equipmentId: item.id,
+          codigoSical: item.codigoSical,
+          equipmentDescription: item.descripcion,
+          equipmentSerie: item.serie,
+          custodianName: item.nombreApellido,
+          custodianDni: item.dni,
+          details: `Devuelto al almacén desde ${
+            item.nombreApellido || 'custodio anterior'
+          } (DNI: ${item.dni || '—'}, Área: ${item.area || '—'})`,
+        });
+        return true;
+      },
     });
   };
 
@@ -2021,6 +2277,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <ConfirmActionModal request={confirmRequest} />
       <OfflineIndicator />
     </div>
   );

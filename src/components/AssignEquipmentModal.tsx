@@ -35,7 +35,7 @@ interface AssignEquipmentModalProps {
     assignee: AssignmentDetails,
     fechaAsignacion: string,
     ubicacion: UbicacionActual
-  ) => void;
+  ) => void | Promise<boolean>;
 }
 
 export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
@@ -181,10 +181,10 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEqId || (!dni.trim() && !nombreApellido.trim())) return;
-    onConfirmAssign(
+    const confirmed = await onConfirmAssign(
       selectedEqId,
       {
         dni: dni.trim(),
@@ -196,7 +196,9 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
       fechaAsignacion,
       ubicacion
     );
-    onClose();
+    if (confirmed !== false) {
+      onClose();
+    }
   };
 
   return (
