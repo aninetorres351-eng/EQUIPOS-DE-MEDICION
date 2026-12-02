@@ -23,9 +23,10 @@ import {
   createEmptyEquipment,
   downloadEquipmentTemplateCSV,
   findByDni,
-  findMatchingExistingEquipment,
+  formatDateDisplay,
   inferEstado2,
   inferEstadoFromVencimiento,
+  matchImportedEquipmentList,
   parseCSVToEquipment,
   parseExcelFileToEquipment,
   PRIMARY_LOCATIONS,
@@ -63,6 +64,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [pasteText, setPasteText] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [parsingFile, setParsingFile] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // Manual multi-row state (start with 3 empty rows ready to type)
   const [manualRows, setManualRows] = useState<EquipmentItem[]>(() => [
@@ -237,26 +239,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     activeTab === 'manual' ? validManualRows : parsedItems;
 
   const mergeStats = useMemo(() => {
-    let updateCount = 0;
-    let createCount = 0;
-    const matchedIds = new Map<string, EquipmentItem>();
-
-    itemsToImport.forEach((item) => {
-      const existing = findMatchingExistingEquipment(item, existingItems);
-      if (existing) {
-        updateCount++;
-        matchedIds.set(item.id, existing);
-      } else {
-        createCount++;
-      }
-    });
+    const matchedIds = matchImportedEquipmentList(itemsToImport, existingItems);
+    const updateCount = matchedIds.size;
+    const createCount = itemsToImport.length - updateCount;
     return { updateCount, createCount, matchedIds };
   }, [itemsToImport, existingItems]);
 
-  const handleConfirm = () => {
-    if (itemsToImport.length === 0) return;
-    void onImport(itemsToImport);
-    onClose();
+  const handleConfirm = async () => {
+    if (itemsToImport.length === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      await onImport(itemsToImport);
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -910,17 +907,22 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   .
                 </span>
               </div>
-              <div className="border border-[#334155] bg-[#0f172a] rounded-lg overflow-x-auto max-h-56">
+              <div className="border border-[#334155] bg-[#0f172a] rounded-lg overflow-x-auto max-h-64">
                 <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-[#0b1120] border-b border-[#334155] text-slate-300">
-                    <tr>
+                  <thead className="bg-[#0b1120] border-b border-[#334155] text-slate-300 sticky top-0">
+                    <tr className="whitespace-nowrap">
                       <th className="px-3 py-2">Acción</th>
-                      <th className="px-3 py-2">Índice</th>
+                      <th className="px-3 py-2">Ítem</th>
                       <th className="px-3 py-2">Código SICAL</th>
                       <th className="px-3 py-2">Descripción</th>
+                      <th className="px-3 py-2">Und</th>
                       <th className="px-3 py-2">Serie</th>
-                      <th className="px-3 py-2">Marca</th>
+                      <th className="px-3 py-2">Marca / Modelo</th>
+                      <th className="px-3 py-2">Fecha Cal.</th>
+                      <th className="px-3 py-2">Vencimiento</th>
                       <th className="px-3 py-2">Estado</th>
+                      <th className="px-3 py-2">Estado 1 / Obs.</th>
+                      <th className="px-3 py-2">GR Envío</th>
                       <th className="px-3 py-2">Ubicación</th>
                       <th className="px-3 py-2">Responsable</th>
                     </tr>
@@ -928,6 +930,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <tbody className="divide-y divide-[#334155]/60 text-slate-200">
                     {parsedItems.slice(0, 30).map((item) => {
                       const matched = mergeStats.matchedIds.get(item.id);
+                      const hasSavedAssignee =
+                        matched &&
+                        (matched.dni.trim() !== '' ||
+                          matched.nombreApellido.trim() !== '');
+                      const previewLoc = hasSavedAssignee
+                        ? matched.ubicacionActual
+                        : item.hasExplicitLocation
+                          ? item.ubicacionActual
+                          : matched?.ubicacionActual || item.ubicacionActual;
+                      const previewResp = hasSavedAssignee
+                        ? matched.nombreApellido
+                        : item.nombreApellido || matched?.nombreApellido || '—';
+
                       return (
                         <tr key={item.id} className="hover:bg-[#1e293b]/60">
                           <td className="px-3 py-1.5 whitespace-nowrap">
@@ -944,20 +959,43 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           <td className="px-3 py-1.5 font-mono">
                             {matched ? matched.indice : item.indice}
                           </td>
-                          <td className="px-3 py-1.5 font-mono text-[#38bdf8]">
+                          <td className="px-3 py-1.5 font-mono text-[#38bdf8] whitespace-nowrap">
                             {item.codigoSical || '—'}
                           </td>
                           <td className="px-3 py-1.5 truncate max-w-[220px]">
                             {item.descripcion || '—'}
                           </td>
-                          <td className="px-3 py-1.5 font-mono">
+                          <td className="px-3 py-1.5 whitespace-nowrap">
+                            {item.unidad || 'UND'}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono whitespace-nowrap">
                             {item.serie || '—'}
                           </td>
-                          <td className="px-3 py-1.5">{item.marca || '—'}</td>
-                          <td className="px-3 py-1.5">{item.estadoActual}</td>
-                          <td className="px-3 py-1.5">{item.ubicacionActual}</td>
-                          <td className="px-3 py-1.5">
-                            {item.nombreApellido || '—'}
+                          <td className="px-3 py-1.5 truncate max-w-[150px]">
+                            {[item.marca, item.modelo]
+                              .filter(Boolean)
+                              .join(' · ') || '—'}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono whitespace-nowrap">
+                            {formatDateDisplay(item.fechaCalibracion)}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono whitespace-nowrap">
+                            {formatDateDisplay(item.vencimientoCalibracion)}
+                          </td>
+                          <td className="px-3 py-1.5 whitespace-nowrap">
+                            {item.estadoActual}
+                          </td>
+                          <td className="px-3 py-1.5 truncate max-w-[170px]">
+                            {item.estadoActual2 || '—'}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono whitespace-nowrap">
+                            {item.grEnvio || '—'}
+                          </td>
+                          <td className="px-3 py-1.5 whitespace-nowrap">
+                            {previewLoc}
+                          </td>
+                          <td className="px-3 py-1.5 truncate max-w-[160px]">
+                            {previewResp}
                           </td>
                         </tr>
                       );
@@ -965,6 +1003,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   </tbody>
                 </table>
               </div>
+              {parsedItems.length > 30 && (
+                <p className="text-[11px] text-slate-400">
+                  Mostrando los primeros 30 de {parsedItems.length} equipos
+                  detectados (todos se procesarán al confirmar).
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -974,24 +1018,32 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           <span className="text-xs text-slate-400">
             {activeTab === 'manual'
               ? `${validManualRows.length} filas listas (${mergeStats.createCount} nuevos · ${mergeStats.updateCount} a actualizar)`
-              : `${parsedItems.length} registros listos (${mergeStats.createCount} nuevos · ${mergeStats.updateCount} a actualizar sin borrar datos)`}
+              : `${parsedItems.length} registros listos (${mergeStats.createCount} nuevos · ${mergeStats.updateCount} a actualizar conservando PDFs y asignaciones)`}
           </span>
 
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              disabled={submitting}
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] transition-colors"
+              className="px-4 py-2 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-md hover:bg-[#334155] disabled:opacity-50 transition-colors"
             >
               Cancelar
             </button>
             <button
               type="button"
-              disabled={itemsToImport.length === 0 || parsingFile}
-              onClick={handleConfirm}
-              className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:bg-[#334155] disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+              disabled={itemsToImport.length === 0 || parsingFile || submitting}
+              onClick={() => {
+                void handleConfirm();
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:bg-[#334155] disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
             >
-              Confirmar Carga ({itemsToImport.length})
+              {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {submitting
+                  ? 'Guardando en Firestore...'
+                  : `Confirmar Carga (${itemsToImport.length})`}
+              </span>
             </button>
           </div>
         </div>

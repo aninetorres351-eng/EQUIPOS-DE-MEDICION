@@ -264,18 +264,44 @@ function formatDateToIso(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function excelSerialToIso(serial: number): string {
+  if (!Number.isFinite(serial) || serial < 20000 || serial > 80000) {
+    return '';
+  }
+  const utcMs = Math.round((serial - 25569) * 86400 * 1000);
+  return formatDateToIso(new Date(utcMs));
+}
+
 function normalizeDateInput(raw: string): string {
   const trimmed = raw.trim();
-  if (!trimmed) return '';
+  if (!trimmed || trimmed === '-' || trimmed === '—') return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
   // Support ISO datetime strings like 2026-01-15T00:00:00.000Z
   const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
   if (isoPrefix) return isoPrefix[1];
-  // Support DD/MM/YYYY or DD-MM-YYYY
-  const slashMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  if (slashMatch) {
-    const [, d, m, y] = slashMatch;
+  // Support YYYY/MM/DD
+  const isoSlash = trimmed.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (isoSlash) {
+    const [, y, m, d] = isoSlash;
     return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  // Support DD/MM/YYYY, DD-MM-YYYY, or DD.MM.YYYY
+  const dmyFull = trimmed.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (dmyFull) {
+    const [, d, m, y] = dmyFull;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  // Support DD/MM/YY
+  const dmyShort = trimmed.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})$/);
+  if (dmyShort) {
+    const [, d, m, yy] = dmyShort;
+    const yearNum = parseInt(yy, 10);
+    const fullYear = yearNum <= 70 ? 2000 + yearNum : 1900 + yearNum;
+    return `${fullYear}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  // Support Excel numeric serial dates (e.g. 46037 or 46037.5)
+  if (/^\d{5}(?:\.\d+)?$/.test(trimmed)) {
+    return excelSerialToIso(parseFloat(trimmed));
   }
   return '';
 }
@@ -366,11 +392,27 @@ function normalizeSpreadsheetHeader(val: string): string {
     .toUpperCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function isHeaderRowMatch(normalizedCols: string[]): boolean {
+function isPrimarySepconHeaderRow(normalizedCols: string[]): boolean {
+  const hasCodigoSical = normalizedCols.some(
+    (h) =>
+      h === 'CODIGO SICAL' ||
+      (h.includes('CODIGO') && h.includes('SICAL'))
+  );
+  const hasDescripcion = normalizedCols.some(
+    (h) =>
+      h === 'DESCRIPCION DEL EQUIPO' ||
+      h === 'DESCRIPCION EQUIPO' ||
+      h.includes('DESCRIPCION')
+  );
+  return hasCodigoSical && hasDescripcion;
+}
+
+function isFallbackHeaderRowMatch(normalizedCols: string[]): boolean {
   const hits = normalizedCols.filter(
     (h) =>
       h.includes('CODIGO') ||
@@ -383,6 +425,71 @@ function isHeaderRowMatch(normalizedCols: string[]): boolean {
   return hits >= 2;
 }
 
+function normalizeImportedFrequency(rawFreq: string): FrecuenciaCalibracion {
+  const f = normalizeSpreadsheetHeader(rawFreq);
+  if (!f) return 'ANUAL';
+  if (
+    f === 'NO APLICA' ||
+    f === 'N/A' ||
+    f === 'NA' ||
+    f === '-' ||
+    f.includes('NO APLICA') ||
+    f.includes('SIN CALIBR')
+  ) {
+    return 'NO APLICA';
+  }
+  if (f === 'SEMESTRAL' || f.includes('SEMEST') || f.includes('6 MES')) {
+    return 'SEMESTRAL';
+  }
+  if (f === 'TRIMESTRAL' || f.includes('TRIMEST') || f.includes('3 MES')) {
+    return 'TRIMESTRAL';
+  }
+  if (f === 'MENSUAL' || f.includes('MENSUAL') || f === '1 MES') {
+    return 'MENSUAL';
+  }
+  if (
+    f === 'ANUAL' ||
+    f.includes('ANUAL') ||
+    f.includes('1 ANO') ||
+    f.includes('12 MES')
+  ) {
+    return 'ANUAL';
+  }
+  return 'ANUAL';
+}
+
+function normalizeImportedEstado(
+  rawEstado: string,
+  vencimiento: string
+): EstadoActual {
+  const s = normalizeSpreadsheetHeader(rawEstado);
+  if (
+    s === 'VIGENTE' ||
+    s === 'CALIBRADO' ||
+    s.startsWith('CALIBRADO') ||
+    s === 'OPERATIVO'
+  ) {
+    return 'VIGENTE';
+  }
+  if (
+    s === 'VENCIDO' ||
+    s.startsWith('VENCIDO') ||
+    s === 'EXPIRADO' ||
+    s === 'CADUCADO'
+  ) {
+    return 'VENCIDO';
+  }
+  if (
+    s === 'POR CALIBRAR' ||
+    s.includes('POR CALIBRAR') ||
+    s.includes('PENDIENTE') ||
+    s.includes('PROXIMO')
+  ) {
+    return 'POR CALIBRAR';
+  }
+  return inferEstadoFromVencimiento(vencimiento);
+}
+
 export function parseSpreadsheetRowsToEquipment(
   rawRows: string[][],
   startIndex: number
@@ -391,12 +498,25 @@ export function parseSpreadsheetRowsToEquipment(
   if (nonEmptyRows.length === 0) return [];
 
   let headerRowIdx = -1;
-  const scanLimit = Math.min(10, nonEmptyRows.length);
+  const scanLimit = Math.min(15, nonEmptyRows.length);
+
+  // Pass 1: Scan first 15 rows for CODIGO SICAL + DESCRIPCION DEL EQUIPO
   for (let r = 0; r < scanLimit; r++) {
     const normalized = nonEmptyRows[r].map(normalizeSpreadsheetHeader);
-    if (isHeaderRowMatch(normalized)) {
+    if (isPrimarySepconHeaderRow(normalized)) {
       headerRowIdx = r;
       break;
+    }
+  }
+
+  // Pass 2: Fallback for CSV/pasted snippets without full SICAL header
+  if (headerRowIdx === -1) {
+    for (let r = 0; r < scanLimit; r++) {
+      const normalized = nonEmptyRows[r].map(normalizeSpreadsheetHeader);
+      if (isFallbackHeaderRowMatch(normalized)) {
+        headerRowIdx = r;
+        break;
+      }
     }
   }
 
@@ -408,54 +528,102 @@ export function parseSpreadsheetRowsToEquipment(
     headerRowIdx >= 0 ? nonEmptyRows.slice(headerRowIdx + 1) : nonEmptyRows;
   if (dataRows.length === 0) return [];
 
-  const getCol = (row: string[], ...candidates: string[]): string => {
+  const findColIndex = (...candidates: string[]): number => {
     for (const c of candidates) {
       const exactIdx = headers.findIndex((h) => h === c);
-      if (exactIdx !== -1 && row[exactIdx] !== undefined) {
-        return row[exactIdx].trim();
-      }
+      if (exactIdx !== -1) return exactIdx;
     }
     for (const c of candidates) {
       const idx = headers.findIndex((h) => h.includes(c));
-      if (idx !== -1 && row[idx] !== undefined) {
-        return row[idx].trim();
-      }
+      if (idx !== -1) return idx;
     }
-    return '';
+    return -1;
   };
 
+  const getCol = (row: string[], ...candidates: string[]): string => {
+    const idx = findColIndex(...candidates);
+    return idx !== -1 && row[idx] !== undefined ? row[idx].trim() : '';
+  };
+
+  const sicalColIdx = findColIndex('CODIGO SICAL', 'COD SICAL', 'COD. SICAL', 'CODIGO');
+  const descColIdx = findColIndex(
+    'DESCRIPCION DEL EQUIPO',
+    'DESCRIPCION EQUIPO',
+    'DESCRIPCION'
+  );
+  const explicitIndexCol = findColIndex(
+    'INDICE',
+    'ITEM',
+    'NRO ITEM',
+    'N° ITEM',
+    'N°',
+    'NRO.',
+    'NRO',
+    'NO.',
+    'NO',
+    'NUM',
+    '#'
+  );
+
   return dataRows
-    .map((cols, i) => {
+    .map((cols, i): EquipmentItem | null => {
       if (cols.every((c) => c.trim() === '')) return null;
 
-      const codigoSical = getCol(cols, 'CODIGO SICAL', 'CODIGO');
+      const codigoSical = getCol(
+        cols,
+        'CODIGO SICAL',
+        'COD SICAL',
+        'COD. SICAL',
+        'CODIGO'
+      );
       const descripcion = getCol(
         cols,
         'DESCRIPCION DEL EQUIPO',
+        'DESCRIPCION EQUIPO',
         'DESCRIPCION'
       );
-      const serie = getCol(cols, 'SERIE', 'N° DE SERIE', 'N DE SERIE');
+      const serie = getCol(
+        cols,
+        'SERIE',
+        'N° DE SERIE',
+        'N DE SERIE',
+        'NRO DE SERIE',
+        'NRO SERIE',
+        'SERIAL'
+      );
       if (!codigoSical && !descripcion && !serie) return null;
 
-      const freqRaw = getCol(
-        cols,
-        'FRECUENCIA DE CALIBRACION',
-        'FRECUENCIA CALIBRACION',
-        'FRECUENCIA'
-      ).toUpperCase();
-      const validFreq: FrecuenciaCalibracion =
-        freqRaw === 'ANUAL' ||
-        freqRaw === 'SEMESTRAL' ||
-        freqRaw === 'TRIMESTRAL' ||
-        freqRaw === 'MENSUAL' ||
-        freqRaw === 'NO APLICA'
-          ? freqRaw
-          : 'ANUAL';
+      // Skip repeated header lines if embedded mid-sheet
+      if (
+        normalizeSpreadsheetHeader(codigoSical) === 'CODIGO SICAL' &&
+        normalizeSpreadsheetHeader(descripcion).includes('DESCRIPCION')
+      ) {
+        return null;
+      }
 
-      const ubicRaw = getCol(cols, 'UBICACION ACTUAL', 'UBICACION')
+      const validFreq = normalizeImportedFrequency(
+        getCol(
+          cols,
+          'FRECUENCIA DE CALIBRACION',
+          'FRECUENCIA CALIBRACION',
+          'FRECUENCIA'
+        )
+      );
+
+      const ubicRaw = getCol(
+        cols,
+        'UBICACION ACTUAL',
+        'UBICACION',
+        'SEDE',
+        'ALMACEN',
+        'LUGAR',
+        'FRENTE',
+        'PROYECTO'
+      )
         .trim()
         .toUpperCase();
-      const validUbic: UbicacionActual = ubicRaw
+      const hasExplicitLocation = ubicRaw !== '';
+      const validUbic: UbicacionActual = hasExplicitLocation
         ? ubicRaw.slice(0, 120)
         : 'ALM MALV';
 
@@ -464,36 +632,96 @@ export function parseSpreadsheetRowsToEquipment(
           cols,
           'FECHA DE CALIBRACION',
           'FECHA CALIBRACION',
+          'ULTIMA CALIBRACION',
           'ULT. CALIBRACION'
         )
       );
       let vencimiento = normalizeDateInput(
-        getCol(cols, 'VENCIMIENTO CALIBRACION', 'VENCIMIENTO DE CALIBRACION', 'VENCIMIENTO')
+        getCol(
+          cols,
+          'VENCIMIENTO DE CALIBRACION',
+          'VENCIMIENTO CALIBRACION',
+          'FECHA DE VENCIMIENTO',
+          'PROXIMA CALIBRACION',
+          'VENCIMIENTO'
+        )
       );
       if (!vencimiento && fechaCalibracion && validFreq !== 'NO APLICA') {
         vencimiento = computeExpirationDate(fechaCalibracion, validFreq);
       }
 
-      const estadoRaw = getCol(cols, 'ESTADO ACTUAL').toUpperCase();
-      const validEstado: EstadoActual =
-        estadoRaw === 'VIGENTE' ||
-        estadoRaw === 'POR CALIBRAR' ||
-        estadoRaw === 'VENCIDO'
-          ? estadoRaw
-          : inferEstadoFromVencimiento(vencimiento);
-
-      const cantidadParsed = parseFloat(
-        getCol(cols, 'CANTIDAD').replace(',', '.')
+      const validEstado = normalizeImportedEstado(
+        getCol(cols, 'ESTADO ACTUAL', 'ESTADO'),
+        vencimiento
       );
-      const idxParsed = parseInt(getCol(cols, 'INDICE', 'ITEM'), 10);
+
+      const estado1Or2 = getCol(
+        cols,
+        'ESTADO ACTUAL 1',
+        'ESTADO ACTUAL 2',
+        'DETALLE ESTADO',
+        'OBSERVACIONES',
+        'OBSERVACION'
+      );
+      const comentariosExtra = getCol(
+        cols,
+        'COMENTARIOS',
+        'COMENTARIO',
+        'NOTAS',
+        'NOTA'
+      );
+      let combinedEstado2 = estado1Or2;
+      if (comentariosExtra) {
+        if (!combinedEstado2) {
+          combinedEstado2 = comentariosExtra;
+        } else if (
+          !combinedEstado2
+            .toUpperCase()
+            .includes(comentariosExtra.toUpperCase())
+        ) {
+          combinedEstado2 = `${combinedEstado2} · ${comentariosExtra}`;
+        }
+      }
+      if (!combinedEstado2) {
+        combinedEstado2 = inferEstado2(validEstado, validUbic);
+      }
+
+      const cantidadStr = getCol(cols, 'CANTIDAD', 'CANT', 'CANT.');
+      const cantidadParsed = parseFloat(cantidadStr.replace(',', '.'));
+
+      let rawIdxStr =
+        explicitIndexCol !== -1 && cols[explicitIndexCol] !== undefined
+          ? cols[explicitIndexCol].trim()
+          : '';
+      if (
+        !rawIdxStr &&
+        sicalColIdx > 0 &&
+        descColIdx > 0 &&
+        cols[0] !== undefined &&
+        /^\d+$/.test(cols[0].trim())
+      ) {
+        rawIdxStr = cols[0].trim();
+      }
+      const idxParsed = parseInt(rawIdxStr, 10);
 
       return {
         id: `imp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
-        indice: !isNaN(idxParsed) ? idxParsed : startIndex + i,
+        indice: !isNaN(idxParsed) && idxParsed > 0 ? idxParsed : startIndex + i,
         codigoSical,
         descripcion,
         tipo: getCol(cols, 'TIPO') || 'BIENES',
-        unidad: getCol(cols, 'UNIDAD') || 'UND',
+        unidad:
+          getCol(
+            cols,
+            'UND/MED',
+            'UND / MED',
+            'UND MED',
+            'UNIDAD DE MEDIDA',
+            'UNIDAD MEDIDA',
+            'UNIDAD',
+            'U/M',
+            'UM'
+          ) || 'UND',
         cantidad: !isNaN(cantidadParsed) ? cantidadParsed : 1,
         serie,
         marca: getCol(cols, 'MARCA'),
@@ -502,30 +730,59 @@ export function parseSpreadsheetRowsToEquipment(
         fechaCalibracion,
         vencimientoCalibracion: vencimiento,
         estadoActual: validEstado,
-        estadoActual2:
-          getCol(cols, 'ESTADO ACTUAL 2') || inferEstado2(validEstado, validUbic),
-        grEnvio: getCol(cols, 'GR DE ENVIO', 'GR ENVIO'),
+        estadoActual2: combinedEstado2.slice(0, 120),
+        grEnvio: getCol(
+          cols,
+          'GR DE ENVIO',
+          'GR ENVIO',
+          'GUIA DE ENVIO',
+          'GUIA ENVIO',
+          'GUIA DE REMISION'
+        ),
         fechaEnvio: normalizeDateInput(
           getCol(cols, 'FECHA DE ENVIO', 'FECHA ENVIO')
         ),
-        grRecepcion: getCol(cols, 'GR DE RECEPCION', 'GR RECEPCION'),
+        grRecepcion: getCol(
+          cols,
+          'GR DE RECEPCION',
+          'GR RECEPCION',
+          'GUIA DE RECEPCION'
+        ),
         fechaRecepcion: normalizeDateInput(
           getCol(cols, 'FECHA DE RECEPCION', 'FECHA RECEPCION')
         ),
         ubicacionActual: validUbic,
-        dni: getCol(cols, 'DNI'),
-        nombreApellido: getCol(cols, 'NOMBRE Y APELLIDO', 'NOMBRE'),
-        cargo: getCol(cols, 'CARGO'),
-        area: getCol(cols, 'AREA'),
+        hasExplicitLocation,
+        dni: getCol(cols, 'DNI', 'DOCUMENTO', 'NRO DOC'),
+        nombreApellido: getCol(
+          cols,
+          'NOMBRE Y APELLIDO',
+          'APELLIDOS Y NOMBRES',
+          'RESPONSABLE',
+          'ASIGNADO A',
+          'CUSTODIO',
+          'TRABAJADOR',
+          'PERSONAL',
+          'NOMBRE'
+        ),
+        cargo: getCol(cols, 'CARGO', 'PUESTO'),
+        area: getCol(cols, 'AREA', 'FRENTE DE TRABAJO'),
         fechaAsignacion: normalizeDateInput(
           getCol(cols, 'FECHA DE ASIGNACION', 'FECHA ASIGNACION')
         ),
-        certificado: getCol(cols, 'CERTIFICADO', 'N° CERTIFICADO'),
+        certificado: getCol(
+          cols,
+          'N° CERTIFICADO',
+          'NRO CERTIFICADO',
+          'N CERTIFICADO',
+          'CERTIFICADO DE CALIBRACION',
+          'CERTIFICADO'
+        ),
         contenedor: getCol(cols, 'CONTENEDOR'),
         estante: getCol(cols, 'ESTANTE'),
         letra: getCol(cols, 'LETRA'),
         columna: getCol(cols, 'COLUMNA'),
-      } satisfies EquipmentItem;
+      };
     })
     .filter((item): item is EquipmentItem => item !== null);
 }
@@ -579,7 +836,7 @@ export async function parseExcelFileToEquipment(
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
 
-  // Prefer a worksheet named "Inventario Detallado" or containing CODIGO/DESCRIPCION headers
+  // Prefer a worksheet named "Inventario Detallado" or containing CODIGO SICAL + DESCRIPCION DEL EQUIPO
   const worksheets = workbook.worksheets.filter((ws) => ws.rowCount > 0);
   if (worksheets.length === 0) return [];
 
@@ -590,7 +847,7 @@ export async function parseExcelFileToEquipment(
 
   const extractRows = (ws: ExcelJS.Worksheet): string[][] => {
     const rows: string[][] = [];
-    const maxCol = Math.max(ws.columnCount, 30);
+    const maxCol = Math.max(ws.columnCount, ws.actualColumnCount || 0, 45);
     ws.eachRow({ includeEmpty: false }, (row) => {
       const cols: string[] = [];
       for (let c = 1; c <= maxCol; c++) {
@@ -653,27 +910,126 @@ export function normalizeSerieKey(raw: string): string {
   return clean;
 }
 
-export function findMatchingExistingEquipment(
-  candidate: Pick<EquipmentItem, 'codigoSical' | 'serie'>,
-  existingItems: EquipmentItem[]
+function findSingleMatchForImport(
+  candidate: Pick<
+    EquipmentItem,
+    'indice' | 'codigoSical' | 'serie' | 'descripcion'
+  >,
+  existingItems: EquipmentItem[],
+  claimedIds: Set<string>
 ): EquipmentItem | undefined {
-  const sicalKey = normalizeSicalKey(candidate.codigoSical);
-  if (sicalKey) {
-    const bySical = existingItems.find(
-      (eq) => normalizeSicalKey(eq.codigoSical) === sicalKey
-    );
-    if (bySical) return bySical;
-  }
-
+  const available = existingItems.filter((eq) => !claimedIds.has(eq.id));
   const serieKey = normalizeSerieKey(candidate.serie);
+  const sicalKey = normalizeSicalKey(candidate.codigoSical);
+  const candidateIdx = Number(candidate.indice) || 0;
+  const candidateDesc = normalizeSpreadsheetHeader(candidate.descripcion || '');
+
+  // 1. First priority: match by N° de Serie (when incoming row has a valid serial number)
   if (serieKey && serieKey.length >= 2) {
-    const bySerie = existingItems.find(
+    const serieMatches = available.filter(
       (eq) => normalizeSerieKey(eq.serie) === serieKey
     );
-    if (bySerie) return bySerie;
+    if (serieMatches.length > 0) {
+      if (sicalKey) {
+        const exactSical = serieMatches.find(
+          (eq) => normalizeSicalKey(eq.codigoSical) === sicalKey
+        );
+        if (exactSical) return exactSical;
+      }
+      if (candidateIdx > 0) {
+        const exactIdx = serieMatches.find(
+          (eq) => Number(eq.indice) === candidateIdx
+        );
+        if (exactIdx) return exactIdx;
+      }
+      return serieMatches[0];
+    }
+  }
+
+  // 2. Second priority: existing item has empty/'-' serie matched by Índice + Código SICAL
+  if (candidateIdx > 0 && sicalKey) {
+    const idxSicalMatches = available.filter(
+      (eq) =>
+        Number(eq.indice) === candidateIdx &&
+        normalizeSicalKey(eq.codigoSical) === sicalKey
+    );
+    if (idxSicalMatches.length > 0) {
+      const emptySerieMatch = idxSicalMatches.find(
+        (eq) => !normalizeSerieKey(eq.serie)
+      );
+      if (emptySerieMatch) return emptySerieMatch;
+      if (!serieKey) return idxSicalMatches[0];
+    }
+  }
+
+  // 3. Third priority: match existing item with empty/'-' serie by Código SICAL (in row/indice order)
+  if (sicalKey) {
+    const emptySerieSameSical = available.find(
+      (eq) =>
+        normalizeSicalKey(eq.codigoSical) === sicalKey &&
+        !normalizeSerieKey(eq.serie)
+    );
+    if (emptySerieSameSical) return emptySerieSameSical;
+
+    if (!serieKey) {
+      const sameSical = available.find(
+        (eq) => normalizeSicalKey(eq.codigoSical) === sicalKey
+      );
+      if (sameSical) return sameSical;
+    }
+  }
+
+  // 4. Fourth priority: match by Índice + Descripción when SICAL was absent or empty
+  if (candidateIdx > 0 && candidateDesc) {
+    const idxDescMatch = available.find(
+      (eq) =>
+        Number(eq.indice) === candidateIdx &&
+        normalizeSpreadsheetHeader(eq.descripcion || '') === candidateDesc &&
+        (!serieKey || !normalizeSerieKey(eq.serie))
+    );
+    if (idxDescMatch) return idxDescMatch;
   }
 
   return undefined;
+}
+
+export function matchImportedEquipmentList(
+  importedItems: EquipmentItem[],
+  existingItems: EquipmentItem[]
+): Map<string, EquipmentItem> {
+  const orderedExisting = [...existingItems].sort(
+    (a, b) => (Number(a.indice) || 0) - (Number(b.indice) || 0)
+  );
+  const claimedIds = new Set<string>();
+  const matches = new Map<string, EquipmentItem>();
+
+  importedItems.forEach((incoming) => {
+    const matched = findSingleMatchForImport(
+      incoming,
+      orderedExisting,
+      claimedIds
+    );
+    if (matched) {
+      claimedIds.add(matched.id);
+      matches.set(incoming.id, matched);
+    }
+  });
+
+  return matches;
+}
+
+export function findMatchingExistingEquipment(
+  candidate: Pick<
+    EquipmentItem,
+    'indice' | 'codigoSical' | 'serie' | 'descripcion'
+  >,
+  existingItems: EquipmentItem[]
+): EquipmentItem | undefined {
+  return findSingleMatchForImport(
+    candidate,
+    existingItems,
+    new Set<string>()
+  );
 }
 
 export function normalizeDni(dni: string): string {

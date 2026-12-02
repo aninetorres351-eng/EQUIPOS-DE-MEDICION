@@ -29,8 +29,8 @@ import {
   UbicacionActual,
 } from '../types/equipment';
 import {
+  matchImportedEquipmentList,
   normalizeSerieKey,
-  normalizeSicalKey,
 } from './equipmentHelpers';
 
 export const WORKSPACE_ID = 'sepcon-main';
@@ -1276,17 +1276,7 @@ export async function upsertImportedEquipmentToFirestore(
   const effectiveUid = auth.currentUser?.uid || uid;
 
   const usedIds = new Set(existingItems.map((eq) => eq.id));
-  const bySical = new Map<string, EquipmentItem>();
-  const bySerie = new Map<string, EquipmentItem>();
-
-  existingItems.forEach((eq) => {
-    const sical = normalizeSicalKey(eq.codigoSical);
-    if (sical && !bySical.has(sical)) bySical.set(sical, eq);
-    const serie = normalizeSerieKey(eq.serie);
-    if (serie && serie.length >= 2 && !bySerie.has(serie)) {
-      bySerie.set(serie, eq);
-    }
-  });
+  const matchMap = matchImportedEquipmentList(importedItems, existingItems);
 
   let nextIdxCounter =
     existingItems.length > 0
@@ -1297,17 +1287,25 @@ export async function upsertImportedEquipmentToFirestore(
   const toCreate: EquipmentItem[] = [];
 
   importedItems.forEach((incoming, idx) => {
-    const sicalKey = normalizeSicalKey(incoming.codigoSical);
-    const serieKey = normalizeSerieKey(incoming.serie);
-
-    const matched =
-      (sicalKey ? bySical.get(sicalKey) : undefined) ||
-      (serieKey && serieKey.length >= 2 ? bySerie.get(serieKey) : undefined);
+    const matched = matchMap.get(incoming.id);
 
     if (matched) {
-      // Update general fields ONLY; preserve ID, index, and all PDF certificates intact
+      const hasExistingAssignee =
+        matched.dni.trim() !== '' || matched.nombreApellido.trim() !== '';
+
+      const incomingHasLocation =
+        incoming.hasExplicitLocation === true &&
+        incoming.ubicacionActual.trim() !== '';
+
+      // Update spreadsheet fields ONLY; preserve ID, current assignment, and all PDF certificates 100% intact
       const merged: EquipmentItem = {
         ...matched,
+        indice:
+          Number.isFinite(Number(matched.indice)) && matched.indice > 0
+            ? matched.indice
+            : Number.isFinite(Number(incoming.indice)) && incoming.indice > 0
+              ? incoming.indice
+              : nextIdxCounter++,
         codigoSical: incoming.codigoSical || matched.codigoSical,
         descripcion: incoming.descripcion || matched.descripcion,
         tipo: incoming.tipo || matched.tipo,
@@ -1315,7 +1313,9 @@ export async function upsertImportedEquipmentToFirestore(
         cantidad: Number.isFinite(Number(incoming.cantidad))
           ? Number(incoming.cantidad)
           : matched.cantidad,
-        serie: incoming.serie || matched.serie,
+        serie: normalizeSerieKey(incoming.serie)
+          ? incoming.serie
+          : matched.serie || incoming.serie,
         marca: incoming.marca || matched.marca,
         modelo: incoming.modelo || matched.modelo,
         frecuenciaCalibracion:
@@ -1330,18 +1330,27 @@ export async function upsertImportedEquipmentToFirestore(
         fechaEnvio: incoming.fechaEnvio || matched.fechaEnvio,
         grRecepcion: incoming.grRecepcion || matched.grRecepcion,
         fechaRecepcion: incoming.fechaRecepcion || matched.fechaRecepcion,
-        ubicacionActual: incoming.ubicacionActual || matched.ubicacionActual,
-        dni: incoming.dni !== undefined ? incoming.dni : matched.dni,
-        nombreApellido:
-          incoming.nombreApellido !== undefined
-            ? incoming.nombreApellido
-            : matched.nombreApellido,
-        cargo: incoming.cargo !== undefined ? incoming.cargo : matched.cargo,
-        area: incoming.area !== undefined ? incoming.area : matched.area,
-        fechaAsignacion:
-          incoming.fechaAsignacion !== undefined
-            ? incoming.fechaAsignacion
-            : matched.fechaAsignacion,
+        // Keep current assignment & assigned location intact; only populate assignment if equipment was unassigned
+        ubicacionActual: hasExistingAssignee
+          ? matched.ubicacionActual
+          : incomingHasLocation
+            ? incoming.ubicacionActual
+            : matched.ubicacionActual,
+        dni: hasExistingAssignee
+          ? matched.dni
+          : incoming.dni.trim() || matched.dni,
+        nombreApellido: hasExistingAssignee
+          ? matched.nombreApellido
+          : incoming.nombreApellido.trim() || matched.nombreApellido,
+        cargo: hasExistingAssignee
+          ? matched.cargo
+          : incoming.cargo.trim() || matched.cargo,
+        area: hasExistingAssignee
+          ? matched.area
+          : incoming.area.trim() || matched.area,
+        fechaAsignacion: hasExistingAssignee
+          ? matched.fechaAsignacion
+          : incoming.fechaAsignacion.trim() || matched.fechaAsignacion,
         contenedor: incoming.contenedor || matched.contenedor,
         estante: incoming.estante || matched.estante,
         letra: incoming.letra || matched.letra,
@@ -1353,8 +1362,6 @@ export async function upsertImportedEquipmentToFirestore(
         certificadosHistorial: matched.certificadosHistorial || [],
       };
       toUpdate.push(merged);
-      if (sicalKey) bySical.set(sicalKey, merged);
-      if (serieKey && serieKey.length >= 2) bySerie.set(serieKey, merged);
     } else {
       let newId = sanitizeDocId(
         `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1377,8 +1384,6 @@ export async function upsertImportedEquipmentToFirestore(
             : nextIdxCounter++,
       };
       toCreate.push(newItem);
-      if (sicalKey) bySical.set(sicalKey, newItem);
-      if (serieKey && serieKey.length >= 2) bySerie.set(serieKey, newItem);
     }
   });
 
