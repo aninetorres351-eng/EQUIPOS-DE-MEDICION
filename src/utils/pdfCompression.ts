@@ -45,7 +45,7 @@ async function loadPdfLib() {
   return import('pdf-lib');
 }
 
-async function loadPdfJs() {
+export async function loadPdfJs() {
   const [pdfjs, workerModule] = await Promise.all([
     import('pdfjs-dist'),
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),

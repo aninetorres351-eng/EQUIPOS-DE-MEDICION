@@ -298,20 +298,28 @@ export async function fetchCertificateBase64FromFirestore(
   }
 }
 
-export function base64ToPdfBlob(base64Data: string): Blob {
+export function base64ToPdfBytes(base64Data: string): Uint8Array {
   const commaIdx = base64Data.indexOf(',');
   const rawBase64 = commaIdx >= 0 ? base64Data.slice(commaIdx + 1) : base64Data;
   const cleanBase64 = rawBase64
     .replace(/\s+/g, '')
     .replace(/-/g, '+')
     .replace(/_/g, '/');
-  const binary = atob(cleanBase64);
+  const paddedLength =
+    cleanBase64.length + ((4 - (cleanBase64.length % 4)) % 4);
+  const paddedBase64 = cleanBase64.padEnd(paddedLength, '=');
+  const binary = atob(paddedBase64);
   const len = binary.length;
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new Blob([bytes], { type: 'application/pdf' });
+  return bytes;
+}
+
+export function base64ToPdfBlob(base64Data: string): Blob {
+  const bytes = base64ToPdfBytes(base64Data);
+  return new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
 }
 
 export function base64ToPdfBlobUrl(base64Data: string): string {
