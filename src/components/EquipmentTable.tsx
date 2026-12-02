@@ -525,7 +525,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               }
             : avail.code === 'ASIGNADO'
               ? {
-                  label: 'En stock (Asignado)',
+                  label: 'Sin stock (Asignado)',
                   pillCls: 'bg-red-500/15 text-red-300 border-red-500/40',
                   dotCls: 'bg-[#ef4444] shadow-[0_0_8px_#ef4444]',
                 }

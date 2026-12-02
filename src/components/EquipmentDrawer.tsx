@@ -160,6 +160,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   };
 
   const handleClearAssignment = () => {
+    const nextUbic =
+      form.ubicacionActual === 'ASIGNADO' ? 'ALMACEN' : form.ubicacionActual;
     setForm({
       ...form,
       dni: '',
@@ -167,6 +169,11 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
       cargo: '',
       area: '',
       fechaAsignacion: '',
+      ubicacionActual: nextUbic,
+      estadoActual2:
+        nextUbic !== form.ubicacionActual
+          ? inferEstado2(form.estadoActual, nextUbic)
+          : form.estadoActual2,
     });
   };
 
@@ -399,7 +406,17 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit) return;
-    onSave(form);
+    const hasAssignee =
+      form.dni.trim() !== '' || form.nombreApellido.trim() !== '';
+    const nextForm =
+      hasAssignee && form.ubicacionActual !== 'ASIGNADO'
+        ? {
+            ...form,
+            ubicacionActual: 'ASIGNADO',
+            estadoActual2: inferEstado2(form.estadoActual, 'ASIGNADO'),
+          }
+        : form;
+    onSave(nextForm);
   };
 
   const isVisible = (sec: DrawerSection) =>
@@ -1127,6 +1144,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                       cargo: selected.cargo,
                       area: selected.area,
                       fechaAsignacion: form.fechaAsignacion || today,
+                      ubicacionActual: 'ASIGNADO',
+                      estadoActual2: inferEstado2(form.estadoActual, 'ASIGNADO'),
                     });
                   }}
                   className="w-full px-3 py-2 text-sm border border-[#334155] rounded-md bg-[#0b1120] text-slate-100 focus:outline-none focus:border-[#38bdf8]"
@@ -1165,18 +1184,50 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                           cargo: personnelMatch.cargo,
                           area: personnelMatch.area,
                           fechaAsignacion: form.fechaAsignacion || today,
+                          ubicacionActual: 'ASIGNADO',
+                          estadoActual2: inferEstado2(
+                            form.estadoActual,
+                            'ASIGNADO'
+                          ),
                         });
                       } else if (wasAutoFilled) {
                         setWasAutoFilled(false);
+                        const nextHasAssignee = nextDni.trim() !== '';
+                        const nextUbic = nextHasAssignee
+                          ? 'ASIGNADO'
+                          : form.ubicacionActual === 'ASIGNADO'
+                            ? 'ALMACEN'
+                            : form.ubicacionActual;
                         setForm({
                           ...form,
                           dni: nextDni,
                           nombreApellido: '',
                           cargo: '',
                           area: '',
+                          ubicacionActual: nextUbic,
+                          estadoActual2:
+                            nextUbic !== form.ubicacionActual
+                              ? inferEstado2(form.estadoActual, nextUbic)
+                              : form.estadoActual2,
                         });
                       } else {
-                        updateField('dni', nextDni);
+                        const nextHasAssignee =
+                          nextDni.trim() !== '' ||
+                          form.nombreApellido.trim() !== '';
+                        const nextUbic = nextHasAssignee
+                          ? 'ASIGNADO'
+                          : form.ubicacionActual === 'ASIGNADO'
+                            ? 'ALMACEN'
+                            : form.ubicacionActual;
+                        setForm({
+                          ...form,
+                          dni: nextDni,
+                          ubicacionActual: nextUbic,
+                          estadoActual2:
+                            nextUbic !== form.ubicacionActual
+                              ? inferEstado2(form.estadoActual, nextUbic)
+                              : form.estadoActual2,
+                        });
                       }
                     }}
                     placeholder="Ej. 44891203"
@@ -1215,9 +1266,25 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                   <input
                     type="text"
                     value={form.nombreApellido}
-                    onChange={(e) =>
-                      updateField('nombreApellido', e.target.value)
-                    }
+                    onChange={(e) => {
+                      const nextNombre = e.target.value;
+                      const nextHasAssignee =
+                        form.dni.trim() !== '' || nextNombre.trim() !== '';
+                      const nextUbic = nextHasAssignee
+                        ? 'ASIGNADO'
+                        : form.ubicacionActual === 'ASIGNADO'
+                          ? 'ALMACEN'
+                          : form.ubicacionActual;
+                      setForm({
+                        ...form,
+                        nombreApellido: nextNombre,
+                        ubicacionActual: nextUbic,
+                        estadoActual2:
+                          nextUbic !== form.ubicacionActual
+                            ? inferEstado2(form.estadoActual, nextUbic)
+                            : form.estadoActual2,
+                      });
+                    }}
                     placeholder="Ej. CARLOS MENDOZA RUIZ"
                     className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
                   />

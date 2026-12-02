@@ -47,7 +47,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
       : 'RECEPCION';
     setMovingItem(item);
     setMoveType(defaultType);
-    setTargetLocation(defaultType === 'ENVIO' ? 'LIMA' : 'ALM MALV');
+    setTargetLocation(defaultType === 'ENVIO' ? 'LIMA' : 'ALMACEN');
     setGrNumber(
       defaultType === 'ENVIO' ? item.grEnvio || '' : item.grRecepcion || ''
     );
@@ -231,7 +231,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({
                   type="button"
                   onClick={() => {
                     setMoveType('RECEPCION');
-                    setTargetLocation('ALM MALV');
+                    setTargetLocation('ALMACEN');
                   }}
                   className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
                     moveType === 'RECEPCION'

@@ -102,6 +102,7 @@ import {
   deletePersonnelFromFirestore,
   initializeUserAndCheckAccess,
   logEquipmentAuditEvent,
+  migrateEquipmentLocationsInFirestore,
   rejectAccessRequest,
   removeAuthorizedMember,
   sanitizeDocId,
@@ -315,6 +316,7 @@ export default function App() {
   const [equipmentSynced, setEquipmentSynced] = useState(false);
   const [personnelSynced, setPersonnelSynced] = useState(false);
   const migrationAttemptedRef = useRef(false);
+  const locationMigrationAttemptedRef = useRef(false);
 
   // --- UI State ---
   const [activeTab, setActiveTab] = useState<ViewTab>('inventario');
@@ -410,6 +412,7 @@ export default function App() {
         setAuditLogs([]);
         setEquipmentSynced(false);
         setPersonnelSynced(false);
+        locationMigrationAttemptedRef.current = false;
         setAuthLoading(false);
         return;
       }
@@ -610,6 +613,24 @@ export default function App() {
     user?.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
   const isAdmin = userRole === 'ADMIN' || isBootstrapAdmin;
   const effectiveCanViewHistory = isAdmin || canViewHistory;
+
+  // Automatic one-time migration on Firestore equipment records:
+  // "ALM MALV" -> "ALMACEN" and assigned equipment -> "ASIGNADO"
+  useEffect(() => {
+    if (
+      !user ||
+      !isAuthorized ||
+      !canEdit ||
+      !equipmentSynced ||
+      locationMigrationAttemptedRef.current
+    ) {
+      return;
+    }
+    locationMigrationAttemptedRef.current = true;
+    void migrateEquipmentLocationsInFirestore().catch((err) => {
+      console.error('Error migrating equipment locations in Firestore:', err);
+    });
+  }, [user, isAuthorized, canEdit, equipmentSynced]);
 
   useEffect(() => {
     if (activeTab === 'historial' && !effectiveCanViewHistory) {
@@ -863,11 +884,21 @@ export default function App() {
     setDrawerItem(item);
   };
 
-  const handleSaveItem = async (saved: EquipmentItem) => {
+  const handleSaveItem = async (rawSaved: EquipmentItem) => {
     if (!canEdit || !user) {
       setDrawerItem(null);
       return;
     }
+    const hasAssignee =
+      rawSaved.dni.trim() !== '' || rawSaved.nombreApellido.trim() !== '';
+    const saved: EquipmentItem =
+      hasAssignee && rawSaved.ubicacionActual !== 'ASIGNADO'
+        ? {
+            ...rawSaved,
+            ubicacionActual: 'ASIGNADO',
+            estadoActual2: inferEstado2(rawSaved.estadoActual, 'ASIGNADO'),
+          }
+        : rawSaved;
     const creatingNew = isNewItem;
     const prev = creatingNew ? undefined : items.find((i) => i.id === saved.id);
     const change = !creatingNew && prev ? classifyEquipmentChange(prev, saved) : null;
@@ -1364,6 +1395,11 @@ export default function App() {
     const target = items.find((eq) => eq.id === equipmentId);
     if (!target) return false;
 
+    const finalUbicacion: UbicacionActual =
+      assignee.dni.trim() !== '' || assignee.nombreApellido.trim() !== ''
+        ? 'ASIGNADO'
+        : ubicacion;
+
     const updated: EquipmentItem = {
       ...target,
       dni: assignee.dni,
@@ -1371,8 +1407,8 @@ export default function App() {
       cargo: assignee.cargo,
       area: assignee.area,
       fechaAsignacion,
-      ubicacionActual: ubicacion,
-      estadoActual2: inferEstado2(target.estadoActual, ubicacion),
+      ubicacionActual: finalUbicacion,
+      estadoActual2: inferEstado2(target.estadoActual, finalUbicacion),
     };
 
     const eqLabel = getToastEquipmentLabel(updated);
@@ -1413,7 +1449,7 @@ export default function App() {
             assignee.dni || '—'
           }, Cargo: ${assignee.cargo || '—'}, Área: ${
             assignee.area || '—'
-          }) · Ubicación: ${ubicacion} · Fecha: ${fechaAsignacion || '—'}`,
+          }) · Ubicación: ${finalUbicacion} · Fecha: ${fechaAsignacion || '—'}`,
         });
 
         if (
@@ -1454,8 +1490,8 @@ export default function App() {
       cargo: '',
       area: '',
       fechaAsignacion: '',
-      ubicacionActual: 'ALM MALV',
-      estadoActual2: inferEstado2(item.estadoActual, 'ALM MALV'),
+      ubicacionActual: 'ALMACEN',
+      estadoActual2: inferEstado2(item.estadoActual, 'ALMACEN'),
     };
 
     const eqLabel = getToastEquipmentLabel(item);

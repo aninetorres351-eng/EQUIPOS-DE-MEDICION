@@ -29,6 +29,7 @@ import {
   UbicacionActual,
 } from '../types/equipment';
 import {
+  inferEstado2,
   matchImportedEquipmentList,
   normalizeSerieKey,
 } from './equipmentHelpers';
@@ -182,7 +183,8 @@ function validUbicacion(val: unknown): UbicacionActual {
     String(val || '').trim().toUpperCase(),
     BLUEPRINT_MAX.ubicacionActual
   );
-  return s || 'ALM MALV';
+  if (!s || s === 'ALM MALV') return 'ALMACEN';
+  return s;
 }
 
 function ensureAllowedEmailsList(allowedEmails: string[]): string[] {
@@ -297,6 +299,12 @@ export function buildEquipmentFields(
 ) {
   const history = sanitizeCertificateHistory(item);
   const currentCert = history[0] || null;
+  const cleanDni = clampStr(item.dni, BLUEPRINT_MAX.dni);
+  const cleanNombre = clampStr(item.nombreApellido, BLUEPRINT_MAX.nombreApellido);
+  const isAssigned = cleanDni.trim() !== '' || cleanNombre.trim() !== '';
+  const resolvedUbicacion = isAssigned
+    ? 'ASIGNADO'
+    : validUbicacion(item.ubicacionActual);
 
   return {
     workspaceId: WORKSPACE_ID,
@@ -325,9 +333,9 @@ export function buildEquipmentFields(
     fechaEnvio: clampStr(item.fechaEnvio, BLUEPRINT_MAX.fecha),
     grRecepcion: clampStr(item.grRecepcion, BLUEPRINT_MAX.grRecepcion),
     fechaRecepcion: clampStr(item.fechaRecepcion, BLUEPRINT_MAX.fecha),
-    ubicacionActual: validUbicacion(item.ubicacionActual),
-    dni: clampStr(item.dni, BLUEPRINT_MAX.dni),
-    nombreApellido: clampStr(item.nombreApellido, BLUEPRINT_MAX.nombreApellido),
+    ubicacionActual: resolvedUbicacion,
+    dni: cleanDni,
+    nombreApellido: cleanNombre,
     cargo: clampStr(item.cargo, BLUEPRINT_MAX.cargo),
     area: clampStr(item.area, BLUEPRINT_MAX.area),
     fechaAsignacion: clampStr(item.fechaAsignacion, BLUEPRINT_MAX.fecha),
@@ -1297,6 +1305,28 @@ export async function upsertImportedEquipmentToFirestore(
         incoming.hasExplicitLocation === true &&
         incoming.ubicacionActual.trim() !== '';
 
+      const nextDni = hasExistingAssignee
+        ? matched.dni
+        : incoming.dni.trim() || matched.dni;
+      const nextNombre = hasExistingAssignee
+        ? matched.nombreApellido
+        : incoming.nombreApellido.trim() || matched.nombreApellido;
+      const willBeAssigned =
+        nextDni.trim() !== '' || nextNombre.trim() !== '';
+      const nextUbicacion: UbicacionActual = willBeAssigned
+        ? 'ASIGNADO'
+        : incomingHasLocation
+          ? validUbicacion(incoming.ubicacionActual)
+          : validUbicacion(matched.ubicacionActual);
+      const nextEstadoActual = incoming.estadoActual || matched.estadoActual;
+      const prevMatchedUbic = String(matched.ubicacionActual || '')
+        .trim()
+        .toUpperCase();
+      const nextEstado2 =
+        willBeAssigned && prevMatchedUbic !== 'ASIGNADO'
+          ? inferEstado2(nextEstadoActual, 'ASIGNADO')
+          : incoming.estadoActual2 || matched.estadoActual2;
+
       // Update spreadsheet fields ONLY; preserve ID, current assignment, and all PDF certificates 100% intact
       const merged: EquipmentItem = {
         ...matched,
@@ -1323,25 +1353,17 @@ export async function upsertImportedEquipmentToFirestore(
         fechaCalibracion: incoming.fechaCalibracion || matched.fechaCalibracion,
         vencimientoCalibracion:
           incoming.vencimientoCalibracion || matched.vencimientoCalibracion,
-        estadoActual: incoming.estadoActual || matched.estadoActual,
-        estadoActual2: incoming.estadoActual2 || matched.estadoActual2,
+        estadoActual: nextEstadoActual,
+        estadoActual2: nextEstado2,
         certificado: incoming.certificado || matched.certificado,
         grEnvio: incoming.grEnvio || matched.grEnvio,
         fechaEnvio: incoming.fechaEnvio || matched.fechaEnvio,
         grRecepcion: incoming.grRecepcion || matched.grRecepcion,
         fechaRecepcion: incoming.fechaRecepcion || matched.fechaRecepcion,
-        // Keep current assignment & assigned location intact; only populate assignment if equipment was unassigned
-        ubicacionActual: hasExistingAssignee
-          ? matched.ubicacionActual
-          : incomingHasLocation
-            ? incoming.ubicacionActual
-            : matched.ubicacionActual,
-        dni: hasExistingAssignee
-          ? matched.dni
-          : incoming.dni.trim() || matched.dni,
-        nombreApellido: hasExistingAssignee
-          ? matched.nombreApellido
-          : incoming.nombreApellido.trim() || matched.nombreApellido,
+        // Keep current assignment & assigned location intact; automatically set ASIGNADO when assigned
+        ubicacionActual: nextUbicacion,
+        dni: nextDni,
+        nombreApellido: nextNombre,
         cargo: hasExistingAssignee
           ? matched.cargo
           : incoming.cargo.trim() || matched.cargo,
@@ -1375,6 +1397,12 @@ export async function upsertImportedEquipmentToFirestore(
       }
       usedIds.add(newId);
 
+      const incomingAssigned =
+        incoming.dni.trim() !== '' || incoming.nombreApellido.trim() !== '';
+      const resolvedUbic: UbicacionActual = incomingAssigned
+        ? 'ASIGNADO'
+        : validUbicacion(incoming.ubicacionActual);
+
       const newItem: EquipmentItem = {
         ...incoming,
         id: newId,
@@ -1382,6 +1410,11 @@ export async function upsertImportedEquipmentToFirestore(
           Number.isFinite(Number(incoming.indice)) && incoming.indice > 0
             ? incoming.indice
             : nextIdxCounter++,
+        ubicacionActual: resolvedUbic,
+        estadoActual2:
+          incomingAssigned && incoming.ubicacionActual !== 'ASIGNADO'
+            ? inferEstado2(incoming.estadoActual, 'ASIGNADO')
+            : incoming.estadoActual2,
       };
       toCreate.push(newItem);
     }
@@ -1424,6 +1457,59 @@ export async function upsertImportedEquipmentToFirestore(
     createdCount: toCreate.length,
     updatedCount: toUpdate.length,
   };
+}
+
+export async function migrateEquipmentLocationsInFirestore(): Promise<number> {
+  const path = `workspaces/${WORKSPACE_ID}/equipment`;
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'equipment');
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+  try {
+    const snap = await getDocs(colRef);
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      const rawUbic = String(data.ubicacionActual || '').trim().toUpperCase();
+      const hasAssignee =
+        String(data.dni || '').trim() !== '' ||
+        String(data.nombreApellido || '').trim() !== '';
+
+      const nextUbic = hasAssignee
+        ? 'ASIGNADO'
+        : rawUbic === 'ALM MALV'
+          ? 'ALMACEN'
+          : null;
+
+      if (!nextUbic || nextUbic === rawUbic) return;
+
+      const estado = validEstado(data.estadoActual);
+      const currentEstado2 = String(data.estadoActual2 || '').trim();
+      const updatePayload: Record<string, unknown> = {
+        ubicacionActual: nextUbic,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (
+        !currentEstado2 ||
+        /ALM\s*MALV/i.test(currentEstado2) ||
+        currentEstado2.toUpperCase() ===
+          inferEstado2(estado, rawUbic || 'ALMACEN')
+      ) {
+        updatePayload.estadoActual2 = clampStr(
+          inferEstado2(estado, nextUbic),
+          BLUEPRINT_MAX.estadoActual2
+        );
+      }
+
+      ops.push((b) => b.update(d.ref, updatePayload));
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+
+  if (ops.length === 0) return 0;
+
+  await commitInChunks(ops, path, OperationType.UPDATE);
+  return ops.length;
 }
 
 export async function batchImportEquipmentToFirestore(

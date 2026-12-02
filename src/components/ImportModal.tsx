@@ -180,6 +180,23 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             updated.fechaAsignacion = updated.fechaAsignacion || today;
           }
         }
+        if (field === 'dni' || field === 'nombreApellido') {
+          const hasAssignee =
+            updated.dni.trim() !== '' || updated.nombreApellido.trim() !== '';
+          if (hasAssignee) {
+            updated.ubicacionActual = 'ASIGNADO';
+            updated.estadoActual2 = inferEstado2(
+              updated.estadoActual,
+              'ASIGNADO'
+            );
+          } else if (updated.ubicacionActual === 'ASIGNADO') {
+            updated.ubicacionActual = 'ALMACEN';
+            updated.estadoActual2 = inferEstado2(
+              updated.estadoActual,
+              'ALMACEN'
+            );
+          }
+        }
         if (
           field === 'fechaCalibracion' ||
           field === 'frecuenciaCalibracion'
@@ -210,6 +227,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       prev.map((row) => {
         if (row.id !== rowId) return row;
         if (!person) {
+          const nextUbic =
+            row.ubicacionActual === 'ASIGNADO'
+              ? 'ALMACEN'
+              : row.ubicacionActual;
           return {
             ...row,
             dni: '',
@@ -217,6 +238,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             cargo: '',
             area: '',
             fechaAsignacion: '',
+            ubicacionActual: nextUbic,
+            estadoActual2:
+              nextUbic !== row.ubicacionActual
+                ? inferEstado2(row.estadoActual, nextUbic)
+                : row.estadoActual2,
           };
         }
         return {
@@ -226,6 +252,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           cargo: person.cargo,
           area: person.area,
           fechaAsignacion: row.fechaAsignacion || today,
+          ubicacionActual: 'ASIGNADO',
+          estadoActual2: inferEstado2(row.estadoActual, 'ASIGNADO'),
         };
       })
     );
@@ -934,11 +962,15 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         matched &&
                         (matched.dni.trim() !== '' ||
                           matched.nombreApellido.trim() !== '');
-                      const previewLoc = hasSavedAssignee
-                        ? matched.ubicacionActual
-                        : item.hasExplicitLocation
-                          ? item.ubicacionActual
-                          : matched?.ubicacionActual || item.ubicacionActual;
+                      const incomingHasAssignee =
+                        item.dni.trim() !== '' ||
+                        item.nombreApellido.trim() !== '';
+                      const previewLoc =
+                        hasSavedAssignee || incomingHasAssignee
+                          ? 'ASIGNADO'
+                          : item.hasExplicitLocation
+                            ? item.ubicacionActual
+                            : matched?.ubicacionActual || item.ubicacionActual;
                       const previewResp = hasSavedAssignee
                         ? matched.nombreApellido
                         : item.nombreApellido || matched?.nombreApellido || '—';

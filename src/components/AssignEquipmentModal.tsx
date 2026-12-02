@@ -10,7 +10,6 @@ import {
   getEquipmentAvailability,
   getLocationOptions,
   inferEstado2,
-  isWarehouseLocation,
 } from '../utils/equipmentHelpers';
 import { LocationField } from './LocationField';
 
@@ -100,12 +99,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
     [allEquipment]
   );
 
-  const [ubicacion, setUbicacion] = useState<UbicacionActual>(
-    !initialEquipment?.ubicacionActual ||
-      isWarehouseLocation(initialEquipment.ubicacionActual)
-      ? 'ASIGNADO'
-      : initialEquipment.ubicacionActual
-  );
+  const [ubicacion, setUbicacion] = useState<UbicacionActual>('ASIGNADO');
 
   const selectedEquipment = allEquipment.find((e) => e.id === selectedEqId);
 
@@ -150,6 +144,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
       return;
     }
 
+    setUbicacion('ASIGNADO');
     const personMatch = findByDni(activePersonnel, trimmed);
     if (personMatch) {
       setSelectedPersonId(personMatch.id);
@@ -178,6 +173,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
       setNombreApellido(person.nombreApellido);
       setCargo(person.cargo);
       setArea(person.area);
+      setUbicacion('ASIGNADO');
     }
   };
 
@@ -361,7 +357,13 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
                 type="text"
                 required
                 value={nombreApellido}
-                onChange={(e) => setNombreApellido(e.target.value)}
+                onChange={(e) => {
+                  const nextNombre = e.target.value;
+                  setNombreApellido(nextNombre);
+                  if (nextNombre.trim() !== '') {
+                    setUbicacion('ASIGNADO');
+                  }
+                }}
                 placeholder="Ej. CARLOS MENDOZA RUIZ"
                 className="w-full px-3 py-2 text-sm bg-[#0b1120] text-slate-100 placeholder:text-slate-500 border border-[#334155] rounded-md focus:outline-none focus:border-[#38bdf8]"
               />

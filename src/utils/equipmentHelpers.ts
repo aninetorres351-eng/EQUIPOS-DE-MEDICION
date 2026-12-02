@@ -84,11 +84,12 @@ export function inferEstadoFromVencimiento(vencimiento: string): EstadoActual {
 }
 
 export const PRIMARY_LOCATIONS = [
-  'ALM MALV',
-  'ASIGNADO',
-  'LIMA',
+  'ALMACEN',
   'MIPAYA',
   'PUCALLPA',
+  'LIMA',
+  'INOPERATIVO',
+  'ASIGNADO',
 ] as const;
 
 export function isWarehouseLocation(ubicacion: string): boolean {
@@ -96,24 +97,15 @@ export function isWarehouseLocation(ubicacion: string): boolean {
   return norm === 'ALM MALV' || norm === 'ALMACEN';
 }
 
-export function getLocationOptions(items: EquipmentItem[]): string[] {
-  const primarySet = new Set<string>(PRIMARY_LOCATIONS);
-  const extras = Array.from(
-    new Set(
-      items
-        .map((i) => String(i.ubicacionActual || '').trim().toUpperCase())
-        .filter((u) => u !== '' && !primarySet.has(u))
-    )
-  ).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
-
-  return [...PRIMARY_LOCATIONS, ...extras];
+export function getLocationOptions(_items?: EquipmentItem[]): string[] {
+  return [...PRIMARY_LOCATIONS];
 }
 
 export function inferEstado2(
   estado: EstadoActual,
   ubicacion: UbicacionActual
 ): string {
-  const normLoc = String(ubicacion || '').trim().toUpperCase() || 'ALM MALV';
+  const normLoc = String(ubicacion || '').trim().toUpperCase() || 'ALMACEN';
   const inWarehouse = isWarehouseLocation(normLoc);
   if (estado === 'VENCIDO') {
     return inWarehouse ? 'VENCIDO EN ALMACEN' : `VENCIDO EN ${normLoc}`;
@@ -148,7 +140,7 @@ export function createEmptyEquipment(nextIndex: number): EquipmentItem {
     fechaEnvio: '',
     grRecepcion: '',
     fechaRecepcion: '',
-    ubicacionActual: 'ALM MALV',
+    ubicacionActual: 'ALMACEN',
     dni: '',
     nombreApellido: '',
     cargo: '',
@@ -610,6 +602,20 @@ export function parseSpreadsheetRowsToEquipment(
         )
       );
 
+      const dni = getCol(cols, 'DNI', 'DOCUMENTO', 'NRO DOC');
+      const nombreApellido = getCol(
+        cols,
+        'NOMBRE Y APELLIDO',
+        'APELLIDOS Y NOMBRES',
+        'RESPONSABLE',
+        'ASIGNADO A',
+        'CUSTODIO',
+        'TRABAJADOR',
+        'PERSONAL',
+        'NOMBRE'
+      );
+      const isRowAssigned = dni.trim() !== '' || nombreApellido.trim() !== '';
+
       const ubicRaw = getCol(
         cols,
         'UBICACION ACTUAL',
@@ -622,10 +628,13 @@ export function parseSpreadsheetRowsToEquipment(
       )
         .trim()
         .toUpperCase();
-      const hasExplicitLocation = ubicRaw !== '';
-      const validUbic: UbicacionActual = hasExplicitLocation
-        ? ubicRaw.slice(0, 120)
-        : 'ALM MALV';
+      const normalizedUbicRaw = ubicRaw === 'ALM MALV' ? 'ALMACEN' : ubicRaw;
+      const hasExplicitLocation = normalizedUbicRaw !== '' || isRowAssigned;
+      const validUbic: UbicacionActual = isRowAssigned
+        ? 'ASIGNADO'
+        : normalizedUbicRaw
+          ? normalizedUbicRaw.slice(0, 120)
+          : 'ALMACEN';
 
       const fechaCalibracion = normalizeDateInput(
         getCol(
@@ -753,18 +762,8 @@ export function parseSpreadsheetRowsToEquipment(
         ),
         ubicacionActual: validUbic,
         hasExplicitLocation,
-        dni: getCol(cols, 'DNI', 'DOCUMENTO', 'NRO DOC'),
-        nombreApellido: getCol(
-          cols,
-          'NOMBRE Y APELLIDO',
-          'APELLIDOS Y NOMBRES',
-          'RESPONSABLE',
-          'ASIGNADO A',
-          'CUSTODIO',
-          'TRABAJADOR',
-          'PERSONAL',
-          'NOMBRE'
-        ),
+        dni,
+        nombreApellido,
         cargo: getCol(cols, 'CARGO', 'PUESTO'),
         area: getCol(cols, 'AREA', 'FRENTE DE TRABAJO'),
         fechaAsignacion: normalizeDateInput(

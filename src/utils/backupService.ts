@@ -144,7 +144,7 @@ function mapDocToEquipment(id: string, data: Record<string, unknown>): Equipment
     fechaEnvio: String(data.fechaEnvio || ''),
     grRecepcion: String(data.grRecepcion || ''),
     fechaRecepcion: String(data.fechaRecepcion || ''),
-    ubicacionActual: String(data.ubicacionActual || 'ALM MALV'),
+    ubicacionActual: String(data.ubicacionActual || 'ALMACEN'),
     dni: String(data.dni || ''),
     nombreApellido: String(data.nombreApellido || ''),
     cargo: String(data.cargo || ''),
