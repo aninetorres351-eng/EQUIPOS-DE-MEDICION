@@ -11,10 +11,14 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  DatabaseBackup,
+  Download,
   FileSpreadsheet,
+  FileUp,
   History,
   Layers,
   LayoutGrid,
+  Loader2,
   LogOut,
   Menu,
   PackageCheck,
@@ -36,6 +40,8 @@ import {
 } from './components/AssignEquipmentModal';
 import { AuditHistoryView } from './components/AuditHistoryView';
 import { AuthGate } from './components/AuthGate';
+import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { BulkPdfUploadModal } from './components/BulkPdfUploadModal';
 import { CalibrationView } from './components/CalibrationView';
 import { EquipmentDrawer } from './components/EquipmentDrawer';
 import { EquipmentTable } from './components/EquipmentTable';
@@ -79,6 +85,7 @@ import {
   getLocationOptions,
   inferEstado2,
 } from './utils/equipmentHelpers';
+import { exportFullSystemBackup } from './utils/backupService';
 import { exportMasterEquipmentExcel } from './utils/excelExport';
 import { saveCertificateBase64ToFirestore } from './utils/certificateStorage';
 import {
@@ -110,6 +117,7 @@ import {
   subscribeToWorkspace,
   TeamRole,
   updateMemberHistoryPermission,
+  upsertImportedEquipmentToFirestore,
   WorkspaceDoc,
 } from './utils/firestoreService';
 
@@ -320,6 +328,10 @@ export default function App() {
   const [drawerItem, setDrawerItem] = useState<EquipmentItem | null>(null);
   const [isNewItem, setIsNewItem] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showBulkPdfModal, setShowBulkPdfModal] = useState(false);
+  const [showBackupRestoreModal, setShowBackupRestoreModal] = useState(false);
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [backupProgressMsg, setBackupProgressMsg] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showTeamModal, setShowTeamModal] = useState(false);
@@ -594,9 +606,9 @@ export default function App() {
   }, [user, userRole, workspace, equipmentSynced, personnelSynced, items.length, personnel.length]);
 
   const canEdit = userRole === 'ADMIN' || userRole === 'EDITOR';
-  const isAdmin =
-    userRole === 'ADMIN' ||
+  const isBootstrapAdmin =
     user?.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+  const isAdmin = userRole === 'ADMIN' || isBootstrapAdmin;
   const effectiveCanViewHistory = isAdmin || canViewHistory;
 
   useEffect(() => {
@@ -1133,31 +1145,45 @@ export default function App() {
     });
   };
 
-  const handleImportItems = async (
-    imported: EquipmentItem[],
-    mode: 'append' | 'replace'
-  ) => {
+  const handleImportItems = async (imported: EquipmentItem[]) => {
     if (!canEdit || !user) return;
-    const ok = await runCloudWrite(
-      'importar los equipos',
-      batchImportEquipmentToFirestore(
+    setCloudError('');
+    try {
+      const result = await upsertImportedEquipmentToFirestore(
         imported,
-        mode,
-        items.map((i) => i.id),
+        items,
         allowedEmails,
         user.uid
-      )
-    );
-    if (!ok) return;
-    recordAudit({
-      action: 'IMPORTACION',
-      equipmentId: 'bulk-import',
-      codigoSical: 'CARGA MASIVA',
-      equipmentDescription: `${imported.length} equipo(s)`,
-      details: `Carga masiva de ${imported.length} equipo(s) (${
-        mode === 'replace' ? 'reemplazó el inventario anterior' : 'agregado al inventario'
-      })`,
-    });
+      );
+      recordAudit({
+        action: 'IMPORTACION',
+        equipmentId: 'bulk-import',
+        codigoSical: 'CARGA MASIVA',
+        equipmentDescription: `${imported.length} equipo(s)`,
+        details: `Carga masiva protegida (Sumar y Actualizar): ${result.createdCount} equipo(s) nuevo(s) agregado(s) y ${result.updatedCount} existente(s) actualizado(s) conservando sus certificados PDF.`,
+      });
+    } catch (err) {
+      setCloudError(formatCloudWriteError('importar los equipos', err));
+    }
+  };
+
+  const handleDownloadFullBackup = async () => {
+    if (!isBootstrapAdmin || exportingBackup) return;
+    setCloudError('');
+    setExportingBackup(true);
+    setBackupProgressMsg('Preparando respaldo...');
+    try {
+      await exportFullSystemBackup((msg) => setBackupProgressMsg(msg));
+    } catch (err) {
+      setCloudError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo generar el respaldo total (.JSON).'
+      );
+    } finally {
+      setExportingBackup(false);
+      setBackupProgressMsg('');
+    }
   };
 
   const handleClearData = async (
@@ -1544,17 +1570,30 @@ export default function App() {
 
       <div className="p-3 border-t border-[#334155] space-y-1">
         {canEdit && (
-          <button
-            type="button"
-            onClick={() => {
-              setShowImportModal(true);
-              setMobileMenuOpen(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-[#1e293b] hover:text-white rounded-md transition-colors whitespace-nowrap"
-          >
-            <Upload className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
-            <span>Carga Masiva / Importar</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setShowImportModal(true);
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-[#1e293b] hover:text-white rounded-md transition-colors whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+              <span>Carga Masiva / Importar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowBulkPdfModal(true);
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[#38bdf8] hover:bg-[#38bdf8]/10 rounded-md transition-colors whitespace-nowrap"
+            >
+              <FileUp className="w-3.5 h-3.5 shrink-0" />
+              <span>Carga Masiva de PDFs</span>
+            </button>
+          </>
         )}
         <button
           type="button"
@@ -1592,6 +1631,45 @@ export default function App() {
               <span>Cargar datos de ejemplo</span>
             </button>
           </>
+        )}
+
+        {isBootstrapAdmin && (
+          <div className="pt-2.5 mt-2 border-t border-[#334155]/80 space-y-1">
+            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300/90">
+              Copia de Seguridad
+            </div>
+            <button
+              type="button"
+              disabled={exportingBackup}
+              onClick={() => {
+                void handleDownloadFullBackup();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/10 rounded-md transition-colors whitespace-nowrap disabled:opacity-60"
+            >
+              {exportingBackup ? (
+                <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="truncate">
+                {exportingBackup
+                  ? backupProgressMsg || 'Exportando...'
+                  : 'Descargar Respaldo Total (.JSON)'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={exportingBackup}
+              onClick={() => {
+                setShowBackupRestoreModal(true);
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/10 rounded-md transition-colors whitespace-nowrap disabled:opacity-60"
+            >
+              <DatabaseBackup className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Restaurar Respaldo (.JSON)</span>
+            </button>
+          </div>
         )}
 
         <div className="pt-2.5 mt-2 border-t border-[#334155]/80">
@@ -1735,6 +1813,15 @@ export default function App() {
                 >
                   <Upload className="w-3.5 h-3.5 text-slate-300" />
                   <span className="hidden sm:inline">Carga Masiva</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkPdfModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#1e293b] border border-[#38bdf8]/40 text-[#38bdf8] rounded-lg hover:bg-[#38bdf8]/15 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">Carga Masiva de PDFs</span>
+                  <span className="lg:hidden">PDFs</span>
                 </button>
                 <button
                   type="button"
@@ -1972,6 +2059,9 @@ export default function App() {
               onSelectItem={handleSelectItem}
               onCreateNew={handleOpenNew}
               onOpenImport={canEdit ? () => setShowImportModal(true) : undefined}
+              onOpenBulkPdf={
+                canEdit ? () => setShowBulkPdfModal(true) : undefined
+              }
               onOpenExport={() => setShowExportModal(true)}
               onRequestAssign={(eq) => {
                 if (!canEdit) return;
@@ -1989,6 +2079,9 @@ export default function App() {
               onUpdateItem={handleUpdateInline}
               onSelectItem={handleSelectItem}
               onPreviewPdf={(eq) => setPdfPreviewState({ equipment: eq })}
+              onOpenBulkPdf={
+                canEdit ? () => setShowBulkPdfModal(true) : undefined
+              }
             />
           )}
 
@@ -2067,14 +2160,36 @@ export default function App() {
         onClose={() => setPdfPreviewState(null)}
       />
 
-      {/* Bulk Entry & CSV Import Modal */}
+      {/* Bulk Entry & Excel/CSV Import Modal */}
       {showImportModal && canEdit && (
         <ImportModal
           nextIndex={nextIndex}
+          existingItems={items}
           personnel={personnel}
           locationOptions={locationOptions}
           onClose={() => setShowImportModal(false)}
           onImport={handleImportItems}
+        />
+      )}
+
+      {/* Bulk PDF Certificates Upload Modal */}
+      {showBulkPdfModal && canEdit && (
+        <BulkPdfUploadModal
+          items={items}
+          allowedEmails={allowedEmails}
+          currentUserUid={user.uid}
+          currentUserEmail={user.email || ''}
+          currentUserName={
+            userDisplayName || user.displayName || user.email || ''
+          }
+          onClose={() => setShowBulkPdfModal(false)}
+        />
+      )}
+
+      {/* Admin-Only Full JSON Backup Restore Modal */}
+      {showBackupRestoreModal && isBootstrapAdmin && (
+        <BackupRestoreModal
+          onClose={() => setShowBackupRestoreModal(false)}
         />
       )}
 

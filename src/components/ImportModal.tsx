@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ClipboardPaste,
   Download,
   FileSpreadsheet,
+  Loader2,
   Plus,
+  ShieldCheck,
   Table2,
   Trash2,
   Upload,
@@ -21,25 +23,29 @@ import {
   createEmptyEquipment,
   downloadEquipmentTemplateCSV,
   findByDni,
+  findMatchingExistingEquipment,
   inferEstado2,
   inferEstadoFromVencimiento,
   parseCSVToEquipment,
+  parseExcelFileToEquipment,
   PRIMARY_LOCATIONS,
 } from '../utils/equipmentHelpers';
 import { LocationField } from './LocationField';
 
 interface ImportModalProps {
   nextIndex: number;
+  existingItems?: EquipmentItem[];
   personnel: PersonnelMember[];
   locationOptions?: string[];
   onClose: () => void;
-  onImport: (items: EquipmentItem[], mode: 'append' | 'replace') => void;
+  onImport: (items: EquipmentItem[]) => void | Promise<void>;
 }
 
 type BulkTab = 'manual' | 'paste' | 'file';
 
 export const ImportModal: React.FC<ImportModalProps> = ({
   nextIndex,
+  existingItems = [],
   personnel,
   locationOptions,
   onClose,
@@ -50,13 +56,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       ? locationOptions
       : [...PRIMARY_LOCATIONS];
   const [activeTab, setActiveTab] = useState<BulkTab>('manual');
-  const [mode, setMode] = useState<'append' | 'replace'>('append');
 
   // File & Paste state
   const [parsedItems, setParsedItems] = useState<EquipmentItem[]>([]);
   const [fileName, setFileName] = useState<string>('');
   const [pasteText, setPasteText] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [parsingFile, setParsingFile] = useState(false);
 
   // Manual multi-row state (start with 3 empty rows ready to type)
   const [manualRows, setManualRows] = useState<EquipmentItem[]>(() => [
@@ -67,20 +73,47 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   const activePersonnel = personnel.filter((p) => p.estado === 'ACTIVO');
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileName(file.name);
     setError('');
+    setParsedItems([]);
+
+    const lowerName = file.name.toLowerCase();
+    const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
+
+    if (isExcel) {
+      if (lowerName.endsWith('.xls') && !lowerName.endsWith('.xlsx')) {
+        setError(
+          'El formato antiguo .xls no es compatible directamente. Guárdalo como .xlsx o .csv en Excel e inténtalo de nuevo.'
+        );
+        return;
+      }
+      setParsingFile(true);
+      try {
+        const items = await parseExcelFileToEquipment(file, nextIndex);
+        if (items.length === 0) {
+          setError(
+            'No se detectaron filas válidas en el archivo Excel. Verifica que tenga encabezados como Código SICAL, Descripción o Serie.'
+          );
+        }
+        setParsedItems(items);
+      } catch {
+        setError(
+          'No se pudo leer el archivo Excel (.xlsx). Verifica que no esté dañado ni protegido con contraseña.'
+        );
+      } finally {
+        setParsingFile(false);
+      }
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const text = String(reader.result || '');
-        const items = parseCSVToEquipment(
-          text,
-          mode === 'replace' ? 1 : nextIndex
-        );
+        const items = parseCSVToEquipment(text, nextIndex);
         if (items.length === 0) {
           setError(
             'No se detectaron filas válidas. Verifica el formato del archivo CSV.'
@@ -101,10 +134,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       setParsedItems([]);
       return;
     }
-    const items = parseCSVToEquipment(
-      text,
-      mode === 'replace' ? 1 : nextIndex
-    );
+    const items = parseCSVToEquipment(text, nextIndex);
     if (items.length === 0) {
       setError('No se detectaron filas válidas en el texto pegado.');
     }
@@ -206,9 +236,26 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const itemsToImport =
     activeTab === 'manual' ? validManualRows : parsedItems;
 
+  const mergeStats = useMemo(() => {
+    let updateCount = 0;
+    let createCount = 0;
+    const matchedIds = new Map<string, EquipmentItem>();
+
+    itemsToImport.forEach((item) => {
+      const existing = findMatchingExistingEquipment(item, existingItems);
+      if (existing) {
+        updateCount++;
+        matchedIds.set(item.id, existing);
+      } else {
+        createCount++;
+      }
+    });
+    return { updateCount, createCount, matchedIds };
+  }, [itemsToImport, existingItems]);
+
   const handleConfirm = () => {
     if (itemsToImport.length === 0) return;
-    onImport(itemsToImport, activeTab === 'manual' ? 'append' : mode);
+    void onImport(itemsToImport);
     onClose();
   };
 
@@ -225,7 +272,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               </h3>
               <p className="text-xs text-slate-400">
                 Registra varios equipos a la vez en pantalla, pega filas desde
-                Excel o importa un archivo CSV con las 30 columnas.
+                Excel o sube un archivo Excel (.xlsx) o CSV.
               </p>
             </div>
           </div>
@@ -287,32 +334,17 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Subir Archivo CSV</span>
+              <span>Subir Excel / CSV</span>
             </button>
           </div>
 
-          {activeTab !== 'manual' && (
-            <div className="flex items-center gap-4 text-xs text-slate-300">
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="import-mode"
-                  checked={mode === 'append'}
-                  onChange={() => setMode('append')}
-                />
-                <span>Agregar al inventario actual</span>
-              </label>
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="import-mode"
-                  checked={mode === 'replace'}
-                  onChange={() => setMode('replace')}
-                />
-                <span>Reemplazar inventario</span>
-              </label>
-            </div>
-          )}
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-xs text-emerald-300">
+            <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>
+              <strong>Modo Protegido (Sumar y Actualizar):</strong> conserva
+              equipos existentes y sus certificados PDF.
+            </span>
+          </div>
         </div>
 
         {/* Body */}
@@ -821,22 +853,31 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: Upload CSV File */}
+          {/* TAB 3: Upload Excel / CSV File */}
           {activeTab === 'file' && (
             <div className="space-y-4">
               <label className="block border-2 border-dashed border-[#334155] hover:border-[#38bdf8] bg-[#0f172a]/60 rounded-lg p-8 text-center cursor-pointer transition-colors">
-                <Upload className="w-7 h-7 text-slate-400 mx-auto mb-2" />
+                {parsingFile ? (
+                  <Loader2 className="w-7 h-7 text-[#38bdf8] mx-auto mb-2 animate-spin" />
+                ) : (
+                  <Upload className="w-7 h-7 text-slate-400 mx-auto mb-2" />
+                )}
                 <span className="block text-sm font-medium text-slate-100">
-                  {fileName || 'Haz clic para seleccionar un archivo CSV'}
+                  {parsingFile
+                    ? 'Leyendo archivo...'
+                    : fileName ||
+                      'Haz clic para seleccionar un archivo Excel (.xlsx) o CSV'}
                 </span>
                 <span className="block text-xs text-slate-400 mt-1">
-                  Compatible con archivos CSV exportados desde Excel (coma o
-                  punto y coma)
+                  Compatible con libros Excel (.xlsx) y archivos CSV. Los equipos
+                  existentes se actualizan conservando sus certificados PDF.
                 </span>
                 <input
                   type="file"
-                  accept=".csv,.txt,text/csv"
-                  onChange={handleFileChange}
+                  accept=".xlsx,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+                  onChange={(e) => {
+                    void handleFileChange(e);
+                  }}
                   className="hidden"
                 />
               </label>
@@ -852,16 +893,28 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
           {activeTab !== 'manual' && parsedItems.length > 0 && (
             <div className="space-y-2">
-              <div className="p-3 bg-[#10b981]/10 border border-[#10b981]/40 rounded text-xs text-emerald-200 flex items-center justify-between">
+              <div className="p-3 bg-[#10b981]/10 border border-[#10b981]/40 rounded text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Vista previa: <strong className="text-slate-100">{parsedItems.length}</strong> equipos
-                  detectados y listos para importar.
+                  Vista previa:{' '}
+                  <strong className="text-slate-100">
+                    {parsedItems.length}
+                  </strong>{' '}
+                  equipos detectados —{' '}
+                  <strong className="text-emerald-300">
+                    {mergeStats.createCount} nuevos
+                  </strong>{' '}
+                  ·{' '}
+                  <strong className="text-sky-300">
+                    {mergeStats.updateCount} a actualizar (conservando PDFs)
+                  </strong>
+                  .
                 </span>
               </div>
               <div className="border border-[#334155] bg-[#0f172a] rounded-lg overflow-x-auto max-h-56">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-[#0b1120] border-b border-[#334155] text-slate-300">
                     <tr>
+                      <th className="px-3 py-2">Acción</th>
                       <th className="px-3 py-2">Índice</th>
                       <th className="px-3 py-2">Código SICAL</th>
                       <th className="px-3 py-2">Descripción</th>
@@ -873,26 +926,42 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#334155]/60 text-slate-200">
-                    {parsedItems.slice(0, 20).map((item) => (
-                      <tr key={item.id} className="hover:bg-[#1e293b]/60">
-                        <td className="px-3 py-1.5 font-mono">{item.indice}</td>
-                        <td className="px-3 py-1.5 font-mono text-[#38bdf8]">
-                          {item.codigoSical || '—'}
-                        </td>
-                        <td className="px-3 py-1.5 truncate max-w-[220px]">
-                          {item.descripcion || '—'}
-                        </td>
-                        <td className="px-3 py-1.5 font-mono">
-                          {item.serie || '—'}
-                        </td>
-                        <td className="px-3 py-1.5">{item.marca || '—'}</td>
-                        <td className="px-3 py-1.5">{item.estadoActual}</td>
-                        <td className="px-3 py-1.5">{item.ubicacionActual}</td>
-                        <td className="px-3 py-1.5">
-                          {item.nombreApellido || '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {parsedItems.slice(0, 30).map((item) => {
+                      const matched = mergeStats.matchedIds.get(item.id);
+                      return (
+                        <tr key={item.id} className="hover:bg-[#1e293b]/60">
+                          <td className="px-3 py-1.5 whitespace-nowrap">
+                            {matched ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">
+                                ACTUALIZAR
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                                NUEVO
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono">
+                            {matched ? matched.indice : item.indice}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono text-[#38bdf8]">
+                            {item.codigoSical || '—'}
+                          </td>
+                          <td className="px-3 py-1.5 truncate max-w-[220px]">
+                            {item.descripcion || '—'}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono">
+                            {item.serie || '—'}
+                          </td>
+                          <td className="px-3 py-1.5">{item.marca || '—'}</td>
+                          <td className="px-3 py-1.5">{item.estadoActual}</td>
+                          <td className="px-3 py-1.5">{item.ubicacionActual}</td>
+                          <td className="px-3 py-1.5">
+                            {item.nombreApellido || '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -904,8 +973,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         <div className="px-6 py-4 border-t border-[#334155] bg-[#0f172a] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <span className="text-xs text-slate-400">
             {activeTab === 'manual'
-              ? `${validManualRows.length} filas listas (completa Código SICAL o Descripción para incluir la fila)`
-              : `${parsedItems.length} registros listos para importar`}
+              ? `${validManualRows.length} filas listas (${mergeStats.createCount} nuevos · ${mergeStats.updateCount} a actualizar)`
+              : `${parsedItems.length} registros listos (${mergeStats.createCount} nuevos · ${mergeStats.updateCount} a actualizar sin borrar datos)`}
           </span>
 
           <div className="flex items-center gap-2.5">
@@ -918,7 +987,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={itemsToImport.length === 0}
+              disabled={itemsToImport.length === 0 || parsingFile}
               onClick={handleConfirm}
               className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-slate-950 rounded-md hover:bg-sky-300 disabled:bg-[#334155] disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
             >

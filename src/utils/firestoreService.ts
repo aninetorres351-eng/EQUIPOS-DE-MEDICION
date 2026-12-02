@@ -28,6 +28,10 @@ import {
   PersonnelMember,
   UbicacionActual,
 } from '../types/equipment';
+import {
+  normalizeSerieKey,
+  normalizeSicalKey,
+} from './equipmentHelpers';
 
 export const WORKSPACE_ID = 'sepcon-main';
 export const BOOTSTRAP_ADMIN_EMAIL = 'aninetorres351@gmail.com';
@@ -1261,6 +1265,160 @@ async function commitInChunks(
       handleFirestoreError(error, operationType, path);
     }
   }
+}
+
+export async function upsertImportedEquipmentToFirestore(
+  importedItems: EquipmentItem[],
+  existingItems: EquipmentItem[],
+  allowedEmails: string[],
+  uid: string
+): Promise<{ createdCount: number; updatedCount: number }> {
+  const effectiveUid = auth.currentUser?.uid || uid;
+
+  const usedIds = new Set(existingItems.map((eq) => eq.id));
+  const bySical = new Map<string, EquipmentItem>();
+  const bySerie = new Map<string, EquipmentItem>();
+
+  existingItems.forEach((eq) => {
+    const sical = normalizeSicalKey(eq.codigoSical);
+    if (sical && !bySical.has(sical)) bySical.set(sical, eq);
+    const serie = normalizeSerieKey(eq.serie);
+    if (serie && serie.length >= 2 && !bySerie.has(serie)) {
+      bySerie.set(serie, eq);
+    }
+  });
+
+  let nextIdxCounter =
+    existingItems.length > 0
+      ? Math.max(...existingItems.map((e) => Number(e.indice) || 0)) + 1
+      : 1;
+
+  const toUpdate: EquipmentItem[] = [];
+  const toCreate: EquipmentItem[] = [];
+
+  importedItems.forEach((incoming, idx) => {
+    const sicalKey = normalizeSicalKey(incoming.codigoSical);
+    const serieKey = normalizeSerieKey(incoming.serie);
+
+    const matched =
+      (sicalKey ? bySical.get(sicalKey) : undefined) ||
+      (serieKey && serieKey.length >= 2 ? bySerie.get(serieKey) : undefined);
+
+    if (matched) {
+      // Update general fields ONLY; preserve ID, index, and all PDF certificates intact
+      const merged: EquipmentItem = {
+        ...matched,
+        codigoSical: incoming.codigoSical || matched.codigoSical,
+        descripcion: incoming.descripcion || matched.descripcion,
+        tipo: incoming.tipo || matched.tipo,
+        unidad: incoming.unidad || matched.unidad,
+        cantidad: Number.isFinite(Number(incoming.cantidad))
+          ? Number(incoming.cantidad)
+          : matched.cantidad,
+        serie: incoming.serie || matched.serie,
+        marca: incoming.marca || matched.marca,
+        modelo: incoming.modelo || matched.modelo,
+        frecuenciaCalibracion:
+          incoming.frecuenciaCalibracion || matched.frecuenciaCalibracion,
+        fechaCalibracion: incoming.fechaCalibracion || matched.fechaCalibracion,
+        vencimientoCalibracion:
+          incoming.vencimientoCalibracion || matched.vencimientoCalibracion,
+        estadoActual: incoming.estadoActual || matched.estadoActual,
+        estadoActual2: incoming.estadoActual2 || matched.estadoActual2,
+        certificado: incoming.certificado || matched.certificado,
+        grEnvio: incoming.grEnvio || matched.grEnvio,
+        fechaEnvio: incoming.fechaEnvio || matched.fechaEnvio,
+        grRecepcion: incoming.grRecepcion || matched.grRecepcion,
+        fechaRecepcion: incoming.fechaRecepcion || matched.fechaRecepcion,
+        ubicacionActual: incoming.ubicacionActual || matched.ubicacionActual,
+        dni: incoming.dni !== undefined ? incoming.dni : matched.dni,
+        nombreApellido:
+          incoming.nombreApellido !== undefined
+            ? incoming.nombreApellido
+            : matched.nombreApellido,
+        cargo: incoming.cargo !== undefined ? incoming.cargo : matched.cargo,
+        area: incoming.area !== undefined ? incoming.area : matched.area,
+        fechaAsignacion:
+          incoming.fechaAsignacion !== undefined
+            ? incoming.fechaAsignacion
+            : matched.fechaAsignacion,
+        contenedor: incoming.contenedor || matched.contenedor,
+        estante: incoming.estante || matched.estante,
+        letra: incoming.letra || matched.letra,
+        columna: incoming.columna || matched.columna,
+        // Strictly preserve existing PDF certificates and links
+        certificadoPdfUrl: matched.certificadoPdfUrl || '',
+        certificadoPdfNombre: matched.certificadoPdfNombre || '',
+        certificadoPdfFecha: matched.certificadoPdfFecha || '',
+        certificadosHistorial: matched.certificadosHistorial || [],
+      };
+      toUpdate.push(merged);
+      if (sicalKey) bySical.set(sicalKey, merged);
+      if (serieKey && serieKey.length >= 2) bySerie.set(serieKey, merged);
+    } else {
+      let newId = sanitizeDocId(
+        `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        'imp'
+      );
+      while (usedIds.has(newId)) {
+        newId = sanitizeDocId(
+          `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
+          'imp'
+        );
+      }
+      usedIds.add(newId);
+
+      const newItem: EquipmentItem = {
+        ...incoming,
+        id: newId,
+        indice:
+          Number.isFinite(Number(incoming.indice)) && incoming.indice > 0
+            ? incoming.indice
+            : nextIdxCounter++,
+      };
+      toCreate.push(newItem);
+      if (sicalKey) bySical.set(sicalKey, newItem);
+      if (serieKey && serieKey.length >= 2) bySerie.set(serieKey, newItem);
+    }
+  });
+
+  // Update existing items in bounded parallel chunks (preserves legacy docs & PDFs)
+  const UPDATE_CONCURRENCY = 10;
+  for (let i = 0; i < toUpdate.length; i += UPDATE_CONCURRENCY) {
+    const slice = toUpdate.slice(i, i + UPDATE_CONCURRENCY);
+    await Promise.all(
+      slice.map((item) =>
+        saveEquipmentToFirestore(item, false, allowedEmails, effectiveUid)
+      )
+    );
+  }
+
+  // Create new items via chunked batches
+  if (toCreate.length > 0) {
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    toCreate.forEach((item) => {
+      const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', item.id);
+      const fields = buildEquipmentFields(item, allowedEmails);
+      ops.push((b) =>
+        b.set(ref, {
+          ...fields,
+          createdByUid: effectiveUid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    });
+    await commitInChunks(
+      ops,
+      `workspaces/${WORKSPACE_ID}/equipment`,
+      OperationType.CREATE
+    );
+  }
+
+  return {
+    createdCount: toCreate.length,
+    updatedCount: toUpdate.length,
+  };
 }
 
 export async function batchImportEquipmentToFirestore(

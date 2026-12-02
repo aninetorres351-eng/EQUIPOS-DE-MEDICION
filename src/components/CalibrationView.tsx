@@ -4,6 +4,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  FileUp,
   Loader2,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ interface CalibrationViewProps {
   onSelectItem: (item: EquipmentItem) => void;
   onPreviewPdf?: (item: EquipmentItem) => void;
   onDownloadPdf?: (item: EquipmentItem) => void | Promise<void>;
+  onOpenBulkPdf?: () => void;
 }
 
 export const CalibrationView: React.FC<CalibrationViewProps> = ({
@@ -38,6 +40,7 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
   onSelectItem,
   onPreviewPdf,
   onDownloadPdf,
+  onOpenBulkPdf,
 }) => {
   const [statusFilter, setStatusFilter] = useState<
     'ALL' | 'VENCIDO' | 'POR CALIBRAR' | 'VIGENTE'
@@ -132,6 +135,16 @@ export const CalibrationView: React.FC<CalibrationViewProps> = ({
               </button>
             ))}
           </div>
+          {canEdit && onOpenBulkPdf && (
+            <button
+              type="button"
+              onClick={onOpenBulkPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#38bdf8]/45 text-[#38bdf8] rounded-lg hover:bg-[#38bdf8]/15 whitespace-nowrap"
+            >
+              <FileUp className="w-3.5 h-3.5" />
+              <span>Carga Masiva de PDFs</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={sortedItems.length === 0}

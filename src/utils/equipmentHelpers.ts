@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import {
   AuditLogEntry,
   EquipmentItem,
@@ -255,12 +256,23 @@ export function exportEquipmentToCSV(items: EquipmentItem[]): void {
   URL.revokeObjectURL(url);
 }
 
+function formatDateToIso(d: Date): string {
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function normalizeDateInput(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  // Support DD/MM/YYYY
-  const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  // Support ISO datetime strings like 2026-01-15T00:00:00.000Z
+  const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
+  if (isoPrefix) return isoPrefix[1];
+  // Support DD/MM/YYYY or DD-MM-YYYY
+  const slashMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   if (slashMatch) {
     const [, d, m, y] = slashMatch;
     return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
@@ -349,55 +361,88 @@ function detectDelimiter(line: string): string {
   return ',';
 }
 
-export function parseCSVToEquipment(
-  csvText: string,
-  startIndex: number
-): EquipmentItem[] {
-  const cleanText = csvText.replace(/^\uFEFF/, '').trim();
-  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length === 0) return [];
+function normalizeSpreadsheetHeader(val: string): string {
+  return val
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
-  const firstLine = lines[0];
-  const delimiter = detectDelimiter(firstLine);
-  const firstCols = parseCSVLine(firstLine, delimiter).map((h) =>
-    h
-      .toUpperCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-  );
-
-  const hasHeaderRow = firstCols.some(
+function isHeaderRowMatch(normalizedCols: string[]): boolean {
+  const hits = normalizedCols.filter(
     (h) =>
       h.includes('CODIGO') ||
       h.includes('DESCRIPCION') ||
       h.includes('SERIE') ||
-      h.includes('INDICE')
-  );
+      h.includes('INDICE') ||
+      h.includes('MARCA') ||
+      h.includes('UBICACION')
+  ).length;
+  return hits >= 2;
+}
 
-  const headers = hasHeaderRow ? firstCols : CSV_HEADERS;
-  const dataLines = hasHeaderRow ? lines.slice(1) : lines;
-  if (dataLines.length === 0) return [];
+export function parseSpreadsheetRowsToEquipment(
+  rawRows: string[][],
+  startIndex: number
+): EquipmentItem[] {
+  const nonEmptyRows = rawRows.filter((r) => r.some((c) => c.trim() !== ''));
+  if (nonEmptyRows.length === 0) return [];
+
+  let headerRowIdx = -1;
+  const scanLimit = Math.min(10, nonEmptyRows.length);
+  for (let r = 0; r < scanLimit; r++) {
+    const normalized = nonEmptyRows[r].map(normalizeSpreadsheetHeader);
+    if (isHeaderRowMatch(normalized)) {
+      headerRowIdx = r;
+      break;
+    }
+  }
+
+  const headers =
+    headerRowIdx >= 0
+      ? nonEmptyRows[headerRowIdx].map(normalizeSpreadsheetHeader)
+      : CSV_HEADERS;
+  const dataRows =
+    headerRowIdx >= 0 ? nonEmptyRows.slice(headerRowIdx + 1) : nonEmptyRows;
+  if (dataRows.length === 0) return [];
 
   const getCol = (row: string[], ...candidates: string[]): string => {
     for (const c of candidates) {
+      const exactIdx = headers.findIndex((h) => h === c);
+      if (exactIdx !== -1 && row[exactIdx] !== undefined) {
+        return row[exactIdx].trim();
+      }
+    }
+    for (const c of candidates) {
       const idx = headers.findIndex((h) => h.includes(c));
-      if (idx !== -1 && row[idx] !== undefined) return row[idx].trim();
+      if (idx !== -1 && row[idx] !== undefined) {
+        return row[idx].trim();
+      }
     }
     return '';
   };
 
-  return dataLines
-    .map((line, i) => {
-      const cols = parseCSVLine(line, delimiter);
+  return dataRows
+    .map((cols, i) => {
       if (cols.every((c) => c.trim() === '')) return null;
 
       const codigoSical = getCol(cols, 'CODIGO SICAL', 'CODIGO');
-      const descripcion = getCol(cols, 'DESCRIPCION');
-      const serie = getCol(cols, 'SERIE');
+      const descripcion = getCol(
+        cols,
+        'DESCRIPCION DEL EQUIPO',
+        'DESCRIPCION'
+      );
+      const serie = getCol(cols, 'SERIE', 'N° DE SERIE', 'N DE SERIE');
       if (!codigoSical && !descripcion && !serie) return null;
 
-      const freqRaw = getCol(cols, 'FRECUENCIA').toUpperCase();
+      const freqRaw = getCol(
+        cols,
+        'FRECUENCIA DE CALIBRACION',
+        'FRECUENCIA CALIBRACION',
+        'FRECUENCIA'
+      ).toUpperCase();
       const validFreq: FrecuenciaCalibracion =
         freqRaw === 'ANUAL' ||
         freqRaw === 'SEMESTRAL' ||
@@ -407,15 +452,24 @@ export function parseCSVToEquipment(
           ? freqRaw
           : 'ANUAL';
 
-      const ubicRaw = getCol(cols, 'UBICACION').trim().toUpperCase();
+      const ubicRaw = getCol(cols, 'UBICACION ACTUAL', 'UBICACION')
+        .trim()
+        .toUpperCase();
       const validUbic: UbicacionActual = ubicRaw
         ? ubicRaw.slice(0, 120)
         : 'ALM MALV';
 
       const fechaCalibracion = normalizeDateInput(
-        getCol(cols, 'FECHA DE CALIBRACION')
+        getCol(
+          cols,
+          'FECHA DE CALIBRACION',
+          'FECHA CALIBRACION',
+          'ULT. CALIBRACION'
+        )
       );
-      let vencimiento = normalizeDateInput(getCol(cols, 'VENCIMIENTO'));
+      let vencimiento = normalizeDateInput(
+        getCol(cols, 'VENCIMIENTO CALIBRACION', 'VENCIMIENTO DE CALIBRACION', 'VENCIMIENTO')
+      );
       if (!vencimiento && fechaCalibracion && validFreq !== 'NO APLICA') {
         vencimiento = computeExpirationDate(fechaCalibracion, validFreq);
       }
@@ -450,17 +504,23 @@ export function parseCSVToEquipment(
         estadoActual: validEstado,
         estadoActual2:
           getCol(cols, 'ESTADO ACTUAL 2') || inferEstado2(validEstado, validUbic),
-        grEnvio: getCol(cols, 'GR DE ENVIO'),
-        fechaEnvio: normalizeDateInput(getCol(cols, 'FECHA DE ENVIO')),
-        grRecepcion: getCol(cols, 'GR DE RECEPCION'),
-        fechaRecepcion: normalizeDateInput(getCol(cols, 'FECHA DE RECEPCION')),
+        grEnvio: getCol(cols, 'GR DE ENVIO', 'GR ENVIO'),
+        fechaEnvio: normalizeDateInput(
+          getCol(cols, 'FECHA DE ENVIO', 'FECHA ENVIO')
+        ),
+        grRecepcion: getCol(cols, 'GR DE RECEPCION', 'GR RECEPCION'),
+        fechaRecepcion: normalizeDateInput(
+          getCol(cols, 'FECHA DE RECEPCION', 'FECHA RECEPCION')
+        ),
         ubicacionActual: validUbic,
         dni: getCol(cols, 'DNI'),
-        nombreApellido: getCol(cols, 'NOMBRE'),
+        nombreApellido: getCol(cols, 'NOMBRE Y APELLIDO', 'NOMBRE'),
         cargo: getCol(cols, 'CARGO'),
         area: getCol(cols, 'AREA'),
-        fechaAsignacion: normalizeDateInput(getCol(cols, 'FECHA DE ASIGNACION')),
-        certificado: getCol(cols, 'CERTIFICADO'),
+        fechaAsignacion: normalizeDateInput(
+          getCol(cols, 'FECHA DE ASIGNACION', 'FECHA ASIGNACION')
+        ),
+        certificado: getCol(cols, 'CERTIFICADO', 'N° CERTIFICADO'),
         contenedor: getCol(cols, 'CONTENEDOR'),
         estante: getCol(cols, 'ESTANTE'),
         letra: getCol(cols, 'LETRA'),
@@ -468,6 +528,152 @@ export function parseCSVToEquipment(
       } satisfies EquipmentItem;
     })
     .filter((item): item is EquipmentItem => item !== null);
+}
+
+export function parseCSVToEquipment(
+  csvText: string,
+  startIndex: number
+): EquipmentItem[] {
+  const cleanText = csvText.replace(/^\uFEFF/, '').trim();
+  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) return [];
+
+  const delimiter = detectDelimiter(lines[0]);
+  const rows = lines.map((line) => parseCSVLine(line, delimiter));
+  return parseSpreadsheetRowsToEquipment(rows, startIndex);
+}
+
+function excelCellToString(val: ExcelJS.CellValue): string {
+  if (val === null || val === undefined) return '';
+  if (val instanceof Date) {
+    return formatDateToIso(val);
+  }
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    return String(val).trim();
+  }
+  if (typeof val === 'object') {
+    if ('richText' in val && Array.isArray(val.richText)) {
+      return val.richText
+        .map((part) => part.text || '')
+        .join('')
+        .trim();
+    }
+    if ('result' in val && val.result !== undefined) {
+      return excelCellToString(val.result as ExcelJS.CellValue);
+    }
+    if ('text' in val && typeof val.text === 'string') {
+      return val.text.trim();
+    }
+    if ('hyperlink' in val && typeof val.hyperlink === 'string') {
+      return val.hyperlink.trim();
+    }
+  }
+  return '';
+}
+
+export async function parseExcelFileToEquipment(
+  file: File,
+  startIndex: number
+): Promise<EquipmentItem[]> {
+  const buffer = await file.arrayBuffer();
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+
+  // Prefer a worksheet named "Inventario Detallado" or containing CODIGO/DESCRIPCION headers
+  const worksheets = workbook.worksheets.filter((ws) => ws.rowCount > 0);
+  if (worksheets.length === 0) return [];
+
+  const preferredWs =
+    worksheets.find((ws) =>
+      ws.name.toLowerCase().includes('inventario')
+    ) || worksheets[0];
+
+  const extractRows = (ws: ExcelJS.Worksheet): string[][] => {
+    const rows: string[][] = [];
+    const maxCol = Math.max(ws.columnCount, 30);
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      const cols: string[] = [];
+      for (let c = 1; c <= maxCol; c++) {
+        cols.push(excelCellToString(row.getCell(c).value));
+      }
+      if (cols.some((v) => v !== '')) {
+        rows.push(cols);
+      }
+    });
+    return rows;
+  };
+
+  const primaryParsed = parseSpreadsheetRowsToEquipment(
+    extractRows(preferredWs),
+    startIndex
+  );
+  if (primaryParsed.length > 0) return primaryParsed;
+
+  for (const ws of worksheets) {
+    if (ws === preferredWs) continue;
+    const parsed = parseSpreadsheetRowsToEquipment(extractRows(ws), startIndex);
+    if (parsed.length > 0) return parsed;
+  }
+
+  return [];
+}
+
+export function normalizeSicalKey(raw: string): string {
+  const clean = (raw || '').trim().toUpperCase();
+  if (
+    !clean ||
+    clean === 'SIN CÓDIGO' ||
+    clean === 'SIN CODIGO' ||
+    clean === 'S/C' ||
+    clean === 'SC' ||
+    clean === 'N/A' ||
+    clean === 'NA' ||
+    clean === '-' ||
+    clean === '—'
+  ) {
+    return '';
+  }
+  return clean;
+}
+
+export function normalizeSerieKey(raw: string): string {
+  const clean = (raw || '').trim().toUpperCase();
+  if (
+    !clean ||
+    clean === 'S/N' ||
+    clean === 'SN' ||
+    clean === 'SIN SERIE' ||
+    clean === 'N/A' ||
+    clean === 'NA' ||
+    clean === '-' ||
+    clean === '—'
+  ) {
+    return '';
+  }
+  return clean;
+}
+
+export function findMatchingExistingEquipment(
+  candidate: Pick<EquipmentItem, 'codigoSical' | 'serie'>,
+  existingItems: EquipmentItem[]
+): EquipmentItem | undefined {
+  const sicalKey = normalizeSicalKey(candidate.codigoSical);
+  if (sicalKey) {
+    const bySical = existingItems.find(
+      (eq) => normalizeSicalKey(eq.codigoSical) === sicalKey
+    );
+    if (bySical) return bySical;
+  }
+
+  const serieKey = normalizeSerieKey(candidate.serie);
+  if (serieKey && serieKey.length >= 2) {
+    const bySerie = existingItems.find(
+      (eq) => normalizeSerieKey(eq.serie) === serieKey
+    );
+    if (bySerie) return bySerie;
+  }
+
+  return undefined;
 }
 
 export function normalizeDni(dni: string): string {

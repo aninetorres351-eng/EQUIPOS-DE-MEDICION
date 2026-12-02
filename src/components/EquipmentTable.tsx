@@ -7,6 +7,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  FileUp,
   Filter,
   Loader2,
   RotateCcw,
@@ -41,6 +42,7 @@ interface EquipmentTableProps {
   onSelectItem: (item: EquipmentItem) => void;
   onCreateNew: () => void;
   onOpenImport?: () => void;
+  onOpenBulkPdf?: () => void;
   onOpenExport?: () => void;
   onRequestAssign: (item: EquipmentItem) => void;
   onReturnToWarehouse: (item: EquipmentItem) => void;
@@ -349,6 +351,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   onSelectItem,
   onCreateNew,
   onOpenImport,
+  onOpenBulkPdf,
   onOpenExport,
   onRequestAssign,
   onReturnToWarehouse,
@@ -958,8 +961,18 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             )}
           </div>
 
-          {/* Export + Column Visibility Toggle */}
+          {/* Bulk PDF + Export + Column Visibility Toggle */}
           <div className="flex items-center gap-2 shrink-0">
+            {onOpenBulkPdf && (
+              <button
+                type="button"
+                onClick={onOpenBulkPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-[#0b1120] border border-[#38bdf8]/40 rounded-lg text-[#38bdf8] hover:bg-[#38bdf8]/15 transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileUp className="w-4 h-4" />
+                <span>Carga Masiva de PDFs</span>
+              </button>
+            )}
             {onOpenExport && (
               <button
                 type="button"
