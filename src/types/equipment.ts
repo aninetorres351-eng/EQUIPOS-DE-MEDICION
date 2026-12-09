@@ -56,8 +56,10 @@ export interface EquipmentItem {
   certificadoPdfFecha?: string;
   certificadosHistorial?: EquipmentCertificate[];
 
-  // Transient import hint (never persisted to Firestore)
+  // Transient import hints (never persisted to Firestore)
   hasExplicitLocation?: boolean;
+  hasExplicitEstado?: boolean;
+  hasExplicitEstado2?: boolean;
 }
 
 export interface EquipmentCertificate {

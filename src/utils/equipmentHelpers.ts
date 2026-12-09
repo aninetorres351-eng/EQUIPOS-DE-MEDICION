@@ -260,13 +260,24 @@ function excelSerialToIso(serial: number): string {
   if (!Number.isFinite(serial) || serial < 20000 || serial > 80000) {
     return '';
   }
-  const utcMs = Math.round((serial - 25569) * 86400 * 1000);
+  const wholeDays = Math.floor(serial);
+  const utcMs = (wholeDays - 25569) * 86400 * 1000;
   return formatDateToIso(new Date(utcMs));
 }
 
 function normalizeDateInput(raw: string): string {
   const trimmed = raw.trim();
-  if (!trimmed || trimmed === '-' || trimmed === '—') return '';
+  if (
+    !trimmed ||
+    trimmed === '-' ||
+    trimmed === '—' ||
+    trimmed === '–' ||
+    trimmed.toUpperCase() === 'N/A' ||
+    trimmed.toUpperCase() === 'NA' ||
+    trimmed.startsWith('#')
+  ) {
+    return '';
+  }
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
   // Support ISO datetime strings like 2026-01-15T00:00:00.000Z
   const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
@@ -325,7 +336,7 @@ function parseCSVLine(line: string, delimiter: string): string[] {
 export function downloadEquipmentTemplateCSV(): void {
   const sampleRow = [
     1,
-    '8080-000-0100',
+    'B100-000-0001',
     'EJEMPLO MANOMETRO DIGITAL 0-5000 PSI',
     'BIENES',
     'UND',
@@ -385,14 +396,39 @@ function normalizeSpreadsheetHeader(val: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s*\/\s*/g, '/')
+    .replace(/\./g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function cleanImportCell(val: string | undefined): string {
+  if (val === undefined || val === null) return '';
+  const trimmed = String(val)
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (
+    !trimmed ||
+    trimmed === '-' ||
+    trimmed === '—' ||
+    trimmed === '–' ||
+    trimmed === '#¡VALOR!' ||
+    trimmed === '#VALUE!' ||
+    trimmed === '#N/A' ||
+    trimmed === '#REF!' ||
+    trimmed === '#DIV/0!'
+  ) {
+    return '';
+  }
+  return trimmed;
 }
 
 function isPrimarySepconHeaderRow(normalizedCols: string[]): boolean {
   const hasCodigoSical = normalizedCols.some(
     (h) =>
       h === 'CODIGO SICAL' ||
+      h === 'COD SICAL' ||
       (h.includes('CODIGO') && h.includes('SICAL'))
   );
   const hasDescripcion = normalizedCols.some(
@@ -408,9 +444,11 @@ function isFallbackHeaderRowMatch(normalizedCols: string[]): boolean {
   const hits = normalizedCols.filter(
     (h) =>
       h.includes('CODIGO') ||
+      h.includes('SICAL') ||
       h.includes('DESCRIPCION') ||
       h.includes('SERIE') ||
       h.includes('INDICE') ||
+      h.includes('ITEM') ||
       h.includes('MARCA') ||
       h.includes('UBICACION')
   ).length;
@@ -482,9 +520,36 @@ function normalizeImportedEstado(
   return inferEstadoFromVencimiento(vencimiento);
 }
 
+// Positional column indices (Col A = 0 through Col R = 17) for the EQUIPOS template
+const EQUIPOS_COL_POS = {
+  ITEM: 0, // A: ITEM
+  CODIGO_SICAL: 1, // B: CODIGO SICAL
+  DESCRIPCION: 2, // C: DESCRIPCION DEL EQUIPO
+  TIPO: 3, // D: TIPO
+  UNIDAD: 4, // E: UND/MED
+  CANTIDAD: 5, // F: CANTIDAD
+  SERIE: 6, // G: SERIE
+  MARCA: 7, // H: MARCA
+  MODELO: 8, // I: MODELO
+  FRECUENCIA: 9, // J: FRECUENCIA DE CALIBRACION
+  FECHA_CALIBRACION: 10, // K: FECHA DE CALIBRACION
+  VENCIMIENTO: 11, // L: VENCIMIENTO DE CALIBRACION
+  ESTADO_ACTUAL: 12, // M: ESTADO ACTUAL
+  ESTADO_ACTUAL_1: 13, // N: ESTADO ACTUAL 1
+  GR_ENVIO: 14, // O: GR DE ENVIO
+  FECHA_ENVIO: 15, // P: FECHA DE ENVIO
+  GR_RECEPCION: 16, // Q: GR DE RECEPCION
+  FECHA_RECEPCION: 17, // R: FECHA DE RECEPCION
+} as const;
+
+export interface ParseSpreadsheetOptions {
+  preferEquiposPositional?: boolean;
+}
+
 export function parseSpreadsheetRowsToEquipment(
   rawRows: string[][],
-  startIndex: number
+  startIndex: number,
+  options?: ParseSpreadsheetOptions
 ): EquipmentItem[] {
   const nonEmptyRows = rawRows.filter((r) => r.some((c) => c.trim() !== ''));
   if (nonEmptyRows.length === 0) return [];
@@ -501,7 +566,7 @@ export function parseSpreadsheetRowsToEquipment(
     }
   }
 
-  // Pass 2: Fallback for CSV/pasted snippets without full SICAL header
+  // Pass 2: Fallback for CSV/pasted snippets or slightly altered headers
   if (headerRowIdx === -1) {
     for (let r = 0; r < scanLimit; r++) {
       const normalized = nonEmptyRows[r].map(normalizeSpreadsheetHeader);
@@ -520,7 +585,30 @@ export function parseSpreadsheetRowsToEquipment(
     headerRowIdx >= 0 ? nonEmptyRows.slice(headerRowIdx + 1) : nonEmptyRows;
   if (dataRows.length === 0) return [];
 
-  const findColIndex = (...candidates: string[]): number => {
+  const has30ColMarkers = headers.some(
+    (h) =>
+      h === 'DNI' ||
+      h === 'UBICACION ACTUAL' ||
+      h === 'CONTENEDOR' ||
+      h === 'ESTANTE'
+  );
+  const looksLikeEquiposHeader =
+    !has30ColMarkers &&
+    headers.length >= 2 &&
+    (headers[0].includes('ITEM') ||
+      headers[0].includes('INDICE') ||
+      headers[0] === 'N°' ||
+      headers[1].includes('SICAL') ||
+      headers[1].includes('CODIGO') ||
+      headers[2].includes('DESCRIPCION'));
+  const useEquiposPositional =
+    Boolean(options?.preferEquiposPositional && !has30ColMarkers) ||
+    looksLikeEquiposHeader;
+
+  const findColIndex = (
+    fallbackPos: number | undefined,
+    ...candidates: string[]
+  ): number => {
     for (const c of candidates) {
       const exactIdx = headers.findIndex((h) => h === c);
       if (exactIdx !== -1) return exactIdx;
@@ -529,29 +617,43 @@ export function parseSpreadsheetRowsToEquipment(
       const idx = headers.findIndex((h) => h.includes(c));
       if (idx !== -1) return idx;
     }
+    if (useEquiposPositional && fallbackPos !== undefined) {
+      return fallbackPos;
+    }
     return -1;
   };
 
-  const getCol = (row: string[], ...candidates: string[]): string => {
-    const idx = findColIndex(...candidates);
-    return idx !== -1 && row[idx] !== undefined ? row[idx].trim() : '';
+  const getCol = (
+    row: string[],
+    fallbackPos: number | undefined,
+    ...candidates: string[]
+  ): string => {
+    const idx = findColIndex(fallbackPos, ...candidates);
+    return idx !== -1 && row[idx] !== undefined
+      ? cleanImportCell(row[idx])
+      : '';
   };
 
-  const sicalColIdx = findColIndex('CODIGO SICAL', 'COD SICAL', 'COD. SICAL', 'CODIGO');
+  const sicalColIdx = findColIndex(
+    EQUIPOS_COL_POS.CODIGO_SICAL,
+    'CODIGO SICAL',
+    'COD SICAL',
+    'CODIGO'
+  );
   const descColIdx = findColIndex(
+    EQUIPOS_COL_POS.DESCRIPCION,
     'DESCRIPCION DEL EQUIPO',
     'DESCRIPCION EQUIPO',
     'DESCRIPCION'
   );
   const explicitIndexCol = findColIndex(
-    'INDICE',
+    EQUIPOS_COL_POS.ITEM,
     'ITEM',
+    'INDICE',
     'NRO ITEM',
     'N° ITEM',
     'N°',
-    'NRO.',
     'NRO',
-    'NO.',
     'NO',
     'NUM',
     '#'
@@ -563,19 +665,21 @@ export function parseSpreadsheetRowsToEquipment(
 
       const codigoSical = getCol(
         cols,
+        EQUIPOS_COL_POS.CODIGO_SICAL,
         'CODIGO SICAL',
         'COD SICAL',
-        'COD. SICAL',
         'CODIGO'
       );
       const descripcion = getCol(
         cols,
+        EQUIPOS_COL_POS.DESCRIPCION,
         'DESCRIPCION DEL EQUIPO',
         'DESCRIPCION EQUIPO',
         'DESCRIPCION'
       );
       const serie = getCol(
         cols,
+        EQUIPOS_COL_POS.SERIE,
         'SERIE',
         'N° DE SERIE',
         'N DE SERIE',
@@ -586,9 +690,11 @@ export function parseSpreadsheetRowsToEquipment(
       if (!codigoSical && !descripcion && !serie) return null;
 
       // Skip repeated header lines if embedded mid-sheet
+      const normSicalHeader = normalizeSpreadsheetHeader(codigoSical);
+      const normDescHeader = normalizeSpreadsheetHeader(descripcion);
       if (
-        normalizeSpreadsheetHeader(codigoSical) === 'CODIGO SICAL' &&
-        normalizeSpreadsheetHeader(descripcion).includes('DESCRIPCION')
+        (normSicalHeader === 'CODIGO SICAL' || normSicalHeader === 'COD SICAL') &&
+        normDescHeader.includes('DESCRIPCION')
       ) {
         return null;
       }
@@ -596,15 +702,17 @@ export function parseSpreadsheetRowsToEquipment(
       const validFreq = normalizeImportedFrequency(
         getCol(
           cols,
+          EQUIPOS_COL_POS.FRECUENCIA,
           'FRECUENCIA DE CALIBRACION',
           'FRECUENCIA CALIBRACION',
           'FRECUENCIA'
         )
       );
 
-      const dni = getCol(cols, 'DNI', 'DOCUMENTO', 'NRO DOC');
+      const dni = getCol(cols, undefined, 'DNI', 'DOCUMENTO', 'NRO DOC');
       const nombreApellido = getCol(
         cols,
+        undefined,
         'NOMBRE Y APELLIDO',
         'APELLIDOS Y NOMBRES',
         'RESPONSABLE',
@@ -614,10 +722,11 @@ export function parseSpreadsheetRowsToEquipment(
         'PERSONAL',
         'NOMBRE'
       );
-      const isRowAssigned = dni.trim() !== '' || nombreApellido.trim() !== '';
+      const isRowAssigned = dni !== '' || nombreApellido !== '';
 
       const ubicRaw = getCol(
         cols,
+        undefined,
         'UBICACION ACTUAL',
         'UBICACION',
         'SEDE',
@@ -625,9 +734,7 @@ export function parseSpreadsheetRowsToEquipment(
         'LUGAR',
         'FRENTE',
         'PROYECTO'
-      )
-        .trim()
-        .toUpperCase();
+      ).toUpperCase();
       const normalizedUbicRaw = ubicRaw === 'ALM MALV' ? 'ALMACEN' : ubicRaw;
       const hasExplicitLocation = normalizedUbicRaw !== '' || isRowAssigned;
       const validUbic: UbicacionActual = isRowAssigned
@@ -639,15 +746,17 @@ export function parseSpreadsheetRowsToEquipment(
       const fechaCalibracion = normalizeDateInput(
         getCol(
           cols,
+          EQUIPOS_COL_POS.FECHA_CALIBRACION,
           'FECHA DE CALIBRACION',
           'FECHA CALIBRACION',
           'ULTIMA CALIBRACION',
-          'ULT. CALIBRACION'
+          'ULT CALIBRACION'
         )
       );
       let vencimiento = normalizeDateInput(
         getCol(
           cols,
+          EQUIPOS_COL_POS.VENCIMIENTO,
           'VENCIMIENTO DE CALIBRACION',
           'VENCIMIENTO CALIBRACION',
           'FECHA DE VENCIMIENTO',
@@ -659,21 +768,29 @@ export function parseSpreadsheetRowsToEquipment(
         vencimiento = computeExpirationDate(fechaCalibracion, validFreq);
       }
 
-      const validEstado = normalizeImportedEstado(
-        getCol(cols, 'ESTADO ACTUAL', 'ESTADO'),
-        vencimiento
+      const rawEstadoCol = getCol(
+        cols,
+        EQUIPOS_COL_POS.ESTADO_ACTUAL,
+        'ESTADO ACTUAL',
+        'ESTADO'
       );
+      const hasExplicitEstado = rawEstadoCol !== '' || vencimiento !== '';
+      const validEstado = normalizeImportedEstado(rawEstadoCol, vencimiento);
 
       const estado1Or2 = getCol(
         cols,
+        EQUIPOS_COL_POS.ESTADO_ACTUAL_1,
         'ESTADO ACTUAL 1',
+        'ESTADO ACTUAL1',
         'ESTADO ACTUAL 2',
+        'ESTADO ACTUAL2',
         'DETALLE ESTADO',
         'OBSERVACIONES',
         'OBSERVACION'
       );
       const comentariosExtra = getCol(
         cols,
+        undefined,
         'COMENTARIOS',
         'COMENTARIO',
         'NOTAS',
@@ -691,16 +808,22 @@ export function parseSpreadsheetRowsToEquipment(
           combinedEstado2 = `${combinedEstado2} · ${comentariosExtra}`;
         }
       }
+      const hasExplicitEstado2 = combinedEstado2 !== '';
       if (!combinedEstado2) {
         combinedEstado2 = inferEstado2(validEstado, validUbic);
       }
 
-      const cantidadStr = getCol(cols, 'CANTIDAD', 'CANT', 'CANT.');
+      const cantidadStr = getCol(
+        cols,
+        EQUIPOS_COL_POS.CANTIDAD,
+        'CANTIDAD',
+        'CANT'
+      );
       const cantidadParsed = parseFloat(cantidadStr.replace(',', '.'));
 
       let rawIdxStr =
         explicitIndexCol !== -1 && cols[explicitIndexCol] !== undefined
-          ? cols[explicitIndexCol].trim()
+          ? cleanImportCell(cols[explicitIndexCol])
           : '';
       if (
         !rawIdxStr &&
@@ -718,12 +841,12 @@ export function parseSpreadsheetRowsToEquipment(
         indice: !isNaN(idxParsed) && idxParsed > 0 ? idxParsed : startIndex + i,
         codigoSical,
         descripcion,
-        tipo: getCol(cols, 'TIPO') || 'BIENES',
+        tipo: getCol(cols, EQUIPOS_COL_POS.TIPO, 'TIPO') || 'BIENES',
         unidad:
           getCol(
             cols,
+            EQUIPOS_COL_POS.UNIDAD,
             'UND/MED',
-            'UND / MED',
             'UND MED',
             'UNIDAD DE MEDIDA',
             'UNIDAD MEDIDA',
@@ -731,10 +854,13 @@ export function parseSpreadsheetRowsToEquipment(
             'U/M',
             'UM'
           ) || 'UND',
-        cantidad: !isNaN(cantidadParsed) ? cantidadParsed : 1,
+        cantidad:
+          Number.isFinite(cantidadParsed) && cantidadParsed > 0
+            ? cantidadParsed
+            : 1,
         serie,
-        marca: getCol(cols, 'MARCA'),
-        modelo: getCol(cols, 'MODELO'),
+        marca: getCol(cols, EQUIPOS_COL_POS.MARCA, 'MARCA'),
+        modelo: getCol(cols, EQUIPOS_COL_POS.MODELO, 'MODELO'),
         frecuenciaCalibracion: validFreq,
         fechaCalibracion,
         vencimientoCalibracion: vencimiento,
@@ -742,6 +868,7 @@ export function parseSpreadsheetRowsToEquipment(
         estadoActual2: combinedEstado2.slice(0, 120),
         grEnvio: getCol(
           cols,
+          EQUIPOS_COL_POS.GR_ENVIO,
           'GR DE ENVIO',
           'GR ENVIO',
           'GUIA DE ENVIO',
@@ -749,38 +876,47 @@ export function parseSpreadsheetRowsToEquipment(
           'GUIA DE REMISION'
         ),
         fechaEnvio: normalizeDateInput(
-          getCol(cols, 'FECHA DE ENVIO', 'FECHA ENVIO')
+          getCol(cols, EQUIPOS_COL_POS.FECHA_ENVIO, 'FECHA DE ENVIO', 'FECHA ENVIO')
         ),
         grRecepcion: getCol(
           cols,
+          EQUIPOS_COL_POS.GR_RECEPCION,
           'GR DE RECEPCION',
           'GR RECEPCION',
           'GUIA DE RECEPCION'
         ),
         fechaRecepcion: normalizeDateInput(
-          getCol(cols, 'FECHA DE RECEPCION', 'FECHA RECEPCION')
+          getCol(
+            cols,
+            EQUIPOS_COL_POS.FECHA_RECEPCION,
+            'FECHA DE RECEPCION',
+            'FECHA RECEPCION'
+          )
         ),
         ubicacionActual: validUbic,
         hasExplicitLocation,
+        hasExplicitEstado,
+        hasExplicitEstado2,
         dni,
         nombreApellido,
-        cargo: getCol(cols, 'CARGO', 'PUESTO'),
-        area: getCol(cols, 'AREA', 'FRENTE DE TRABAJO'),
+        cargo: getCol(cols, undefined, 'CARGO', 'PUESTO'),
+        area: getCol(cols, undefined, 'AREA', 'FRENTE DE TRABAJO'),
         fechaAsignacion: normalizeDateInput(
-          getCol(cols, 'FECHA DE ASIGNACION', 'FECHA ASIGNACION')
+          getCol(cols, undefined, 'FECHA DE ASIGNACION', 'FECHA ASIGNACION')
         ),
         certificado: getCol(
           cols,
+          undefined,
           'N° CERTIFICADO',
           'NRO CERTIFICADO',
           'N CERTIFICADO',
           'CERTIFICADO DE CALIBRACION',
           'CERTIFICADO'
         ),
-        contenedor: getCol(cols, 'CONTENEDOR'),
-        estante: getCol(cols, 'ESTANTE'),
-        letra: getCol(cols, 'LETRA'),
-        columna: getCol(cols, 'COLUMNA'),
+        contenedor: getCol(cols, undefined, 'CONTENEDOR'),
+        estante: getCol(cols, undefined, 'ESTANTE'),
+        letra: getCol(cols, undefined, 'LETRA'),
+        columna: getCol(cols, undefined, 'COLUMNA'),
       };
     })
     .filter((item): item is EquipmentItem => item !== null);
@@ -808,6 +944,9 @@ function excelCellToString(val: ExcelJS.CellValue): string {
     return String(val).trim();
   }
   if (typeof val === 'object') {
+    if ('error' in val) {
+      return '';
+    }
     if ('richText' in val && Array.isArray(val.richText)) {
       return val.richText
         .map((part) => part.text || '')
@@ -835,18 +974,19 @@ export async function parseExcelFileToEquipment(
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
 
-  // Prefer a worksheet named "Inventario Detallado" or containing CODIGO SICAL + DESCRIPCION DEL EQUIPO
   const worksheets = workbook.worksheets.filter((ws) => ws.rowCount > 0);
   if (worksheets.length === 0) return [];
 
+  // Prioritize worksheet named "EQUIPOS", then "Inventario*", then the first worksheet
   const preferredWs =
-    worksheets.find((ws) =>
-      ws.name.toLowerCase().includes('inventario')
-    ) || worksheets[0];
+    worksheets.find((ws) => ws.name.trim().toUpperCase() === 'EQUIPOS') ||
+    worksheets.find((ws) => ws.name.toLowerCase().includes('equipos')) ||
+    worksheets.find((ws) => ws.name.toLowerCase().includes('inventario')) ||
+    worksheets[0];
 
   const extractRows = (ws: ExcelJS.Worksheet): string[][] => {
     const rows: string[][] = [];
-    const maxCol = Math.max(ws.columnCount, ws.actualColumnCount || 0, 45);
+    const maxCol = Math.max(ws.columnCount, ws.actualColumnCount || 0, 30);
     ws.eachRow({ includeEmpty: false }, (row) => {
       const cols: string[] = [];
       for (let c = 1; c <= maxCol; c++) {
@@ -859,15 +999,21 @@ export async function parseExcelFileToEquipment(
     return rows;
   };
 
+  const isEquiposSheet = (ws: ExcelJS.Worksheet) =>
+    ws.name.toLowerCase().includes('equipos');
+
   const primaryParsed = parseSpreadsheetRowsToEquipment(
     extractRows(preferredWs),
-    startIndex
+    startIndex,
+    { preferEquiposPositional: isEquiposSheet(preferredWs) }
   );
   if (primaryParsed.length > 0) return primaryParsed;
 
   for (const ws of worksheets) {
     if (ws === preferredWs) continue;
-    const parsed = parseSpreadsheetRowsToEquipment(extractRows(ws), startIndex);
+    const parsed = parseSpreadsheetRowsToEquipment(extractRows(ws), startIndex, {
+      preferEquiposPositional: isEquiposSheet(ws),
+    });
     if (parsed.length > 0) return parsed;
   }
 
@@ -945,7 +1091,7 @@ function findSingleMatchForImport(
     }
   }
 
-  // 2. Second priority: existing item has empty/'-' serie matched by Índice + Código SICAL
+  // 2. Second priority: match by ITEM (indice) + CODIGO SICAL
   if (candidateIdx > 0 && sicalKey) {
     const idxSicalMatches = available.filter(
       (eq) =>
@@ -956,8 +1102,7 @@ function findSingleMatchForImport(
       const emptySerieMatch = idxSicalMatches.find(
         (eq) => !normalizeSerieKey(eq.serie)
       );
-      if (emptySerieMatch) return emptySerieMatch;
-      if (!serieKey) return idxSicalMatches[0];
+      return emptySerieMatch || idxSicalMatches[0];
     }
   }
 

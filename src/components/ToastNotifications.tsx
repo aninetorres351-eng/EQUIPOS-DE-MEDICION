@@ -5,6 +5,7 @@ import {
   Loader2,
   PackagePlus,
   RefreshCw,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import { LmtvShieldIcon } from './LmtvLogo';
@@ -13,7 +14,8 @@ export type ToastVariant =
   | 'assign'
   | 'return'
   | 'create-equipment'
-  | 'create-person';
+  | 'create-person'
+  | 'danger';
 
 export interface ToastMetaItem {
   label: string;
@@ -91,6 +93,18 @@ const VARIANT_CONFIG: Record<ToastVariant, ModalStyleConfig> = {
     badgeLabel: 'Registro en Base de Personal',
     metaValueClass: 'text-sky-200',
     Icon: UserPlus,
+  },
+  danger: {
+    borderClass: 'border-red-400/80',
+    glowClass: 'shadow-[0_20px_60px_-10px_rgba(239,68,68,0.5)]',
+    topLineClass: 'via-red-400',
+    iconBoxClass:
+      'bg-red-500/20 border-red-400/60 shadow-[0_0_24px_-4px_rgba(239,68,68,0.6)]',
+    iconClass: 'text-red-300',
+    badgeClass: 'text-red-300',
+    badgeLabel: 'Limpieza de Registros',
+    metaValueClass: 'text-red-200',
+    Icon: Trash2,
   },
 };
 

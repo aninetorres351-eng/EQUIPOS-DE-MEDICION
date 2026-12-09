@@ -473,7 +473,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           <input
                             type="text"
                             value={row.codigoSical}
-                            placeholder="8080-000-..."
+                            placeholder="B100-000-..."
                             onChange={(e) =>
                               updateManualRow(
                                 row.id,
@@ -894,8 +894,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       'Haz clic para seleccionar un archivo Excel (.xlsx) o CSV'}
                 </span>
                 <span className="block text-xs text-slate-400 mt-1">
-                  Compatible con libros Excel (.xlsx) y archivos CSV. Los equipos
-                  existentes se actualizan conservando sus certificados PDF.
+                  Compatible con nuestra hoja EQUIPOS (.xlsx) y archivos CSV.
+                  Coincide por N° de Serie o ITEM + Código SICAL conservando al
+                  100% los certificados PDF, asignaciones e historial.
                 </span>
                 <input
                   type="file"

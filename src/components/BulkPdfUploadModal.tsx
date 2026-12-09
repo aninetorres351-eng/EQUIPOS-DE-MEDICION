@@ -34,6 +34,7 @@ import {
   saveCertificateBase64ToFirestore,
 } from '../utils/certificateStorage';
 import {
+  isQuotaExceededError,
   logEquipmentAuditEvent,
   saveEquipmentToFirestore,
 } from '../utils/firestoreService';
@@ -541,6 +542,7 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
     let processed = 0;
     let savedCount = 0;
     let compressedCount = 0;
+    let quotaExceeded = false;
     const oversizedFiles: OversizedReportItem[] = [];
     const failedFiles: FailedReportItem[] = [];
     const rowOutcomeMap = new Map<
@@ -573,6 +575,7 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
         };
 
     for (let start = 0; start < total; start += BATCH_SIZE) {
+      if (quotaExceeded) break;
       const currentBatch = Math.floor(start / BATCH_SIZE) + 1;
       const batch = readyToSaveRows.slice(start, start + BATCH_SIZE);
 
@@ -660,8 +663,12 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
               finalBytes: prepared.sizeBytes,
             };
           } catch (err) {
-            const message =
-              err instanceof Error
+            if (isQuotaExceededError(err)) {
+              quotaExceeded = true;
+            }
+            const message = isQuotaExceededError(err)
+              ? 'Límite diario de escritura de Firestore alcanzado (cuota diaria gratuita).'
+              : err instanceof Error
                 ? err.message
                 : 'Error inesperado al procesar o subir el PDF.';
             failedFiles.push({ fileName: row.fileName, message });
@@ -790,8 +797,12 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
               : 'Guardado en Firestore',
           });
         } catch (err) {
-          const message =
-            err instanceof Error
+          if (isQuotaExceededError(err)) {
+            quotaExceeded = true;
+          }
+          const message = isQuotaExceededError(err)
+            ? 'Límite diario de escritura de Firestore alcanzado (cuota diaria gratuita).'
+            : err instanceof Error
               ? err.message
               : 'Error al actualizar el equipo en Firestore.';
           failedFiles.push({ fileName: row.fileName, message });
@@ -810,7 +821,10 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
             activeLabel: row.fileName,
           }));
         }
+        if (quotaExceeded) break;
       }
+
+      if (quotaExceeded) break;
 
       // Brief yield between batches so UI stays responsive over 300+ files
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -828,7 +842,11 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
       })
     );
 
-    if (failedFiles.length > 0) {
+    if (quotaExceeded) {
+      setSaveError(
+        'Se alcanzó el límite diario gratuito de escritura en Firestore (Free daily write units per project). El proceso se detuvo automáticamente para evitar bloqueos; la cuota se restablece a la medianoche (hora del Pacífico). Detalles de base de datos: https://console.firebase.google.com/project/sepcon-equipos/firestore/databases/ai-studio-controldeequipos-dbc556f0-bf60-4af9-ae06-032723540be4/data?openUpgradeDialog=true'
+      );
+    } else if (failedFiles.length > 0) {
       setSaveError(
         `${failedFiles.length} archivo(s) presentaron error de lectura o red. Los demás certificados se procesaron normalmente.`
       );

@@ -24,7 +24,6 @@ import {
   PackageCheck,
   Plus,
   QrCode,
-  RotateCcw,
   Share2,
   Trash2,
   Truck,
@@ -61,7 +60,6 @@ import {
   ToastVariant,
 } from './components/ToastNotifications';
 import { WarehouseView } from './components/WarehouseView';
-import { INITIAL_EQUIPMENT } from './data/initialEquipment';
 import {
   auth,
   createTeamMemberAccount,
@@ -92,15 +90,15 @@ import {
   AccessRequestDoc,
   addOrUpdateAuthorizedMember,
   AuthorizedMemberDoc,
-  batchImportEquipmentToFirestore,
   batchImportPersonnelToFirestore,
   BOOTSTRAP_ADMIN_EMAIL,
   classifyEquipmentChange,
   clearAuditLogsInFirestore,
-  clearWorkspaceDataInFirestore,
   deleteEquipmentFromFirestore,
   deletePersonnelFromFirestore,
+  deleteSampleEquipmentFromFirestore,
   initializeUserAndCheckAccess,
+  isSampleEquipmentCode,
   logEquipmentAuditEvent,
   migrateEquipmentLocationsInFirestore,
   rejectAccessRequest,
@@ -124,10 +122,10 @@ import {
 
 const LEGACY_STORAGE_KEYS = [
   'control_equipos_sical_v1',
+  'control_equipos_sical_v2',
   'control_equipos_personal_v1',
   'control_equipos_personal_v2',
 ];
-const LOCAL_EQUIPMENT_KEY = 'control_equipos_sical_v2';
 const LOCAL_PERSONNEL_KEY = 'control_equipos_personal_v3';
 const CLOUD_MIGRATED_KEY = 'sepcon_cloud_migrated_v1';
 
@@ -220,8 +218,8 @@ function formatCloudWriteError(actionLabel: string, err: unknown): string {
   if (lower.includes('permission') || lower.includes('insufficient permissions')) {
     return `No se pudo ${actionLabel} en Firestore: permiso denegado. Verifica que tu cuenta esté autorizada como Editor o Administrador (${detail}${locationSuffix}).`;
   }
-  if (lower.includes('quota')) {
-    return `No se pudo ${actionLabel}: se alcanzó el límite diario de Firestore. Intenta nuevamente mañana.`;
+  if (lower.includes('quota') || lower.includes('resource-exhausted')) {
+    return `No se pudo ${actionLabel}: se alcanzó el límite diario gratuito de escritura en Firestore (Free daily write units per project). La cuota se restablece mañana a la medianoche (hora del Pacífico). Puedes revisar tu base de datos en: https://console.firebase.google.com/project/sepcon-equipos/firestore/databases/ai-studio-controldeequipos-dbc556f0-bf60-4af9-ae06-032723540be4/data?openUpgradeDialog=true`;
   }
   if (lower.includes('offline') || lower.includes('network')) {
     return `No se pudo ${actionLabel}: sin conexión con la base de datos en la nube.`;
@@ -317,6 +315,7 @@ export default function App() {
   const [personnelSynced, setPersonnelSynced] = useState(false);
   const migrationAttemptedRef = useRef(false);
   const locationMigrationAttemptedRef = useRef(false);
+  const sampleCleanupAttemptedRef = useRef(false);
 
   // --- UI State ---
   const [activeTab, setActiveTab] = useState<ViewTab>('inventario');
@@ -337,7 +336,6 @@ export default function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showTeamModal, setShowTeamModal] = useState(false);
-  const [showClearModal, setShowClearModal] = useState(false);
   const [cloudError, setCloudError] = useState<string>('');
   const [assignModalState, setAssignModalState] = useState<{
     open: boolean;
@@ -413,6 +411,7 @@ export default function App() {
         setEquipmentSynced(false);
         setPersonnelSynced(false);
         locationMigrationAttemptedRef.current = false;
+        sampleCleanupAttemptedRef.current = false;
         setAuthLoading(false);
         return;
       }
@@ -524,7 +523,8 @@ export default function App() {
     );
   }, [workspace, user]);
 
-  // One-time migration of existing localStorage records to Firestore when Admin connects
+  // One-time migration of existing localStorage personnel records to Firestore when Admin connects
+  // (Automatic sample equipment loading on reload is intentionally disabled)
   useEffect(() => {
     if (
       !user ||
@@ -541,23 +541,10 @@ export default function App() {
     try {
       if (localStorage.getItem(CLOUD_MIGRATED_KEY) === '1') return;
 
-      const rawEq = localStorage.getItem(LOCAL_EQUIPMENT_KEY);
       const rawPer = localStorage.getItem(LOCAL_PERSONNEL_KEY);
-
-      const localEq: EquipmentItem[] = rawEq ? JSON.parse(rawEq) : [];
       const localPerRaw: PersonnelMember[] = rawPer ? JSON.parse(rawPer) : [];
 
       const runMigration = async () => {
-        if (items.length === 0 && Array.isArray(localEq) && localEq.length > 0) {
-          await batchImportEquipmentToFirestore(
-            localEq,
-            'append',
-            [],
-            workspace.allowedEmails,
-            user.uid
-          );
-        }
-
         if (
           personnel.length === 0 &&
           Array.isArray(localPerRaw) &&
@@ -627,10 +614,40 @@ export default function App() {
       return;
     }
     locationMigrationAttemptedRef.current = true;
+    const needsLocationMigration = items.some((eq) => {
+      const rawUbic = String(eq.ubicacionActual || '').trim().toUpperCase();
+      const hasAssignee =
+        eq.dni.trim() !== '' || eq.nombreApellido.trim() !== '';
+      return (
+        (hasAssignee && rawUbic !== 'ASIGNADO') ||
+        (!hasAssignee && rawUbic === 'ALM MALV')
+      );
+    });
+    if (!needsLocationMigration) return;
     void migrateEquipmentLocationsInFirestore().catch((err) => {
       console.error('Error migrating equipment locations in Firestore:', err);
     });
-  }, [user, isAuthorized, canEdit, equipmentSynced]);
+  }, [user, isAuthorized, canEdit, equipmentSynced, items]);
+
+  // Automatic one-time cleanup of legacy 8080-... sample records (never touches B... or PDFs)
+  useEffect(() => {
+    if (
+      !user ||
+      !isAuthorized ||
+      !isBootstrapAdmin ||
+      !equipmentSynced ||
+      sampleCleanupAttemptedRef.current
+    ) {
+      return;
+    }
+    sampleCleanupAttemptedRef.current = true;
+    if (!items.some((i) => isSampleEquipmentCode(i.codigoSical))) {
+      return;
+    }
+    void deleteSampleEquipmentFromFirestore().catch((err) => {
+      console.error('Error cleaning up 8080- sample records:', err);
+    });
+  }, [user, isAuthorized, isBootstrapAdmin, equipmentSynced, items]);
 
   useEffect(() => {
     if (activeTab === 'historial' && !effectiveCanViewHistory) {
@@ -673,6 +690,11 @@ export default function App() {
   }, [items]);
 
   const locationOptions = useMemo(() => getLocationOptions(items), [items]);
+
+  const sampleEquipmentCount = useMemo(
+    () => items.filter((i) => isSampleEquipmentCode(i.codigoSical)).length,
+    [items]
+  );
 
   const filteredAndSortedItems = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
@@ -1217,48 +1239,6 @@ export default function App() {
     }
   };
 
-  const handleClearData = async (
-    target: 'equipment' | 'personnel' | 'all'
-  ) => {
-    if (!canEdit) return;
-    const equipmentCount = items.length;
-    setShowClearModal(false);
-    if (target === 'equipment' || target === 'all') {
-      setFilters(INITIAL_FILTERS);
-      setDrawerItem(null);
-      try {
-        localStorage.removeItem(LOCAL_EQUIPMENT_KEY);
-      } catch {
-        // Ignore
-      }
-    }
-    if (target === 'personnel' || target === 'all') {
-      try {
-        localStorage.removeItem(LOCAL_PERSONNEL_KEY);
-      } catch {
-        // Ignore
-      }
-    }
-    const ok = await runCloudWrite(
-      'vaciar los datos',
-      clearWorkspaceDataInFirestore(
-        target,
-        items.map((i) => i.id),
-        personnel.map((p) => p.id)
-      )
-    );
-    if (!ok) return;
-    if ((target === 'equipment' || target === 'all') && equipmentCount > 0) {
-      recordAudit({
-        action: 'ELIMINACION',
-        equipmentId: 'bulk-clear',
-        codigoSical: 'VACIAMIENTO',
-        equipmentDescription: `${equipmentCount} equipo(s)`,
-        details: `Se vaciaron ${equipmentCount} equipo(s) del inventario en la nube.`,
-      });
-    }
-  };
-
   const handleClearAuditHistory = async () => {
     if (user?.email?.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL) return;
     await runCloudWrite(
@@ -1267,26 +1247,55 @@ export default function App() {
     );
   };
 
-  const handleLoadSampleData = async () => {
-    if (!canEdit || !user) return;
-    setFilters(INITIAL_FILTERS);
-    const ok = await runCloudWrite(
-      'cargar los datos de ejemplo',
-      batchImportEquipmentToFirestore(
-        INITIAL_EQUIPMENT,
-        'replace',
-        items.map((i) => i.id),
-        allowedEmails,
-        user.uid
-      )
-    );
-    if (!ok) return;
-    recordAudit({
-      action: 'IMPORTACION',
-      equipmentId: 'sample-data',
-      codigoSical: 'DATOS EJEMPLO',
-      equipmentDescription: `${INITIAL_EQUIPMENT.length} equipo(s)`,
-      details: `Se cargaron ${INITIAL_EQUIPMENT.length} equipos de ejemplo.`,
+  const handleDeleteSampleEquipment = async () => {
+    if (!isBootstrapAdmin || !user) return;
+    setMobileMenuOpen(false);
+    const realCount = items.length - sampleEquipmentCount;
+
+    await requestActionConfirmation({
+      variant: 'danger',
+      title: '¿Eliminar datos de ejemplo (8080-...)?',
+      detail:
+        sampleEquipmentCount > 0
+          ? `Se eliminarán en lote de Firestore únicamente los ${sampleEquipmentCount} registro(s) cuyo código SICAL comienza con "8080-". Los ${realCount} equipo(s) reales (códigos B...) y sus certificados PDF quedarán 100% intactos.`
+          : 'Se revisará Firestore para eliminar en lote únicamente cualquier registro cuyo código SICAL comience con "8080-", dejando 100% intactos los equipos reales (códigos B...) y sus certificados PDF.',
+      meta: [
+        {
+          label: 'Registros 8080-... detectados',
+          value: String(sampleEquipmentCount),
+          mono: true,
+        },
+        {
+          label: 'Equipos reales intactos',
+          value: String(realCount),
+          mono: true,
+        },
+      ],
+      execute: async () => {
+        let result = { deletedCount: 0, keptCount: realCount };
+        const ok = await runCloudWrite(
+          'eliminar los datos de ejemplo',
+          deleteSampleEquipmentFromFirestore().then((res) => {
+            result = res;
+          })
+        );
+        if (!ok) return false;
+
+        if (drawerItem && isSampleEquipmentCode(drawerItem.codigoSical)) {
+          setDrawerItem(null);
+        }
+
+        if (result.deletedCount > 0) {
+          recordAudit({
+            action: 'ELIMINACION',
+            equipmentId: 'bulk-sample-cleanup',
+            codigoSical: '8080-*',
+            equipmentDescription: `${result.deletedCount} registro(s) de ejemplo`,
+            details: `Limpieza en lote de datos de ejemplo: ${result.deletedCount} registro(s) eliminado(s) únicamente con código SICAL "8080-..."; ${result.keptCount} equipo(s) real(es) conservado(s) intacto(s) con sus certificados PDF.`,
+          });
+        }
+        return true;
+      },
     });
   };
 
@@ -1645,28 +1654,18 @@ export default function App() {
           <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
           <span>Exportar Excel (Todos)</span>
         </button>
-        {canEdit && (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                setShowClearModal(true);
-                setMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-md transition-colors whitespace-nowrap"
-            >
-              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Vaciar datos</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLoadSampleData}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-[#1e293b] rounded-md transition-colors whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span>Cargar datos de ejemplo</span>
-            </button>
-          </>
+        {isBootstrapAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              void handleDeleteSampleEquipment();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 rounded-md transition-colors whitespace-nowrap"
+            title="Eliminar en lote únicamente registros cuyo código SICAL comience con 8080-"
+          >
+            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Eliminar datos de ejemplo (8080-...)</span>
+          </button>
         )}
 
         {isBootstrapAdmin && (
@@ -2347,87 +2346,6 @@ export default function App() {
         />
       )}
 
-      {/* Clear All Data Confirmation Modal */}
-      {showClearModal && canEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
-          <div className="bg-[#1e293b] border border-[#334155] rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#334155] flex items-center justify-between">
-              <div className="flex items-center gap-2 text-red-400">
-                <Trash2 className="w-4 h-4" />
-                <h3 className="text-sm font-semibold text-white">
-                  Vaciar Datos en la Nube
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Cerrar"
-                onClick={() => setShowClearModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Elige qué información deseas eliminar de la base de datos en la
-                nube para volver a ingresar tus registros desde cero.
-              </p>
-
-              <div className="bg-[#0b1120] border border-[#334155] rounded-lg p-3 flex items-center justify-between text-xs">
-                <span className="text-slate-400">
-                  Equipos actuales:{' '}
-                  <strong className="text-white tabular-nums">
-                    {items.length}
-                  </strong>
-                </span>
-                <span className="text-slate-400">
-                  Personal actual:{' '}
-                  <strong className="text-white tabular-nums">
-                    {personnel.length}
-                  </strong>
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => handleClearData('all')}
-                  className="w-full px-4 py-2.5 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-500 transition-colors"
-                >
-                  Borrar todo (Equipos y Personal)
-                </button>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleClearData('equipment')}
-                    className="px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033] transition-colors"
-                  >
-                    Solo borrar Equipos
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleClearData('personnel')}
-                    className="px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#162033] transition-colors"
-                  >
-                    Solo borrar Personal
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-5 py-3 bg-[#0f172a] border-t border-[#334155] flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowClearModal(false)}
-                className="px-4 py-1.5 text-xs font-medium bg-[#1e293b] border border-[#334155] text-slate-200 rounded-lg hover:bg-[#26354d]"
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       <ConfirmActionModal request={confirmRequest} />
       <OfflineIndicator />
     </div>

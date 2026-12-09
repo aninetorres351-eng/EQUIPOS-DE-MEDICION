@@ -403,17 +403,28 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
     }
   };
 
+  const effectiveLocations =
+    locationOptions && locationOptions.length > 0
+      ? locationOptions
+      : [...PRIMARY_LOCATIONS];
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit) return;
     const hasAssignee =
       form.dni.trim() !== '' || form.nombreApellido.trim() !== '';
+    const rawUbic = form.ubicacionActual.trim().toUpperCase();
+    const mappedUbic = rawUbic === 'ALM MALV' ? 'ALMACEN' : rawUbic;
+    const baseUbic = effectiveLocations.includes(mappedUbic)
+      ? mappedUbic
+      : effectiveLocations[0] || 'ALMACEN';
+    const finalUbic = hasAssignee ? 'ASIGNADO' : baseUbic;
     const nextForm =
-      hasAssignee && form.ubicacionActual !== 'ASIGNADO'
+      finalUbic !== form.ubicacionActual
         ? {
             ...form,
-            ubicacionActual: 'ASIGNADO',
-            estadoActual2: inferEstado2(form.estadoActual, 'ASIGNADO'),
+            ubicacionActual: finalUbic,
+            estadoActual2: inferEstado2(form.estadoActual, finalUbic),
           }
         : form;
     onSave(nextForm);

@@ -98,6 +98,15 @@ export interface AccessRequestDoc {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
+export function isQuotaExceededError(err: unknown): boolean {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const code = String((err as { code?: unknown }).code || '').toLowerCase();
+    if (code.includes('resource-exhausted')) return true;
+  }
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return msg.includes('resource-exhausted') || msg.includes('quota');
+}
+
 export function sanitizeDocId(rawId: string, fallbackPrefix = 'doc'): string {
   const trimmed = rawId.trim();
   if (
@@ -402,7 +411,7 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
     BLUEPRINT_MAX.displayName
   );
 
-  // 2. Ensure user profile doc exists
+  // 2. Ensure user profile doc exists (skip write if unchanged or if write quota reached)
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
   try {
@@ -420,14 +429,23 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
         updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(userRef, {
-        displayName: resolvedDisplayName,
-        photoURL,
-        updatedAt: serverTimestamp(),
-      });
+      const existingUserData = existingUserSnap.data();
+      const needsProfileSync =
+        String(existingUserData.displayName || '') !== resolvedDisplayName ||
+        String(existingUserData.photoURL || '') !== photoURL;
+      if (needsProfileSync) {
+        await updateDoc(userRef, {
+          displayName: resolvedDisplayName,
+          photoURL,
+          updatedAt: serverTimestamp(),
+        });
+      }
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, userPath);
+    if (!isQuotaExceededError(error)) {
+      handleFirestoreError(error, OperationType.WRITE, userPath);
+    }
+    console.warn('No se pudo actualizar el perfil de usuario por límite de cuota:', error);
   }
 
   // 3. If Admin, ensure shared SEPCON workspace exists
@@ -1281,109 +1299,256 @@ export async function upsertImportedEquipmentToFirestore(
   allowedEmails: string[],
   uid: string
 ): Promise<{ createdCount: number; updatedCount: number }> {
+  const path = `workspaces/${WORKSPACE_ID}/equipment`;
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'equipment');
   const effectiveUid = auth.currentUser?.uid || uid;
 
-  const usedIds = new Set(existingItems.map((eq) => eq.id));
-  const matchMap = matchImportedEquipmentList(importedItems, existingItems);
+  // Query Firestore directly so matching sees 100% of equipment in workspaces/sepcon-main/equipment
+  const rawDocsById = new Map<string, Record<string, unknown>>();
+  const freshExistingById = new Map<string, EquipmentItem>();
+
+  existingItems.forEach((eq) => {
+    freshExistingById.set(eq.id, eq);
+  });
+
+  try {
+    const snap = await getDocs(colRef);
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      rawDocsById.set(d.id, data);
+      const fromCache = freshExistingById.get(d.id);
+      freshExistingById.set(d.id, {
+        id: d.id,
+        indice: Number(data.indice) || fromCache?.indice || 1,
+        codigoSical: String(
+          data.codigoSical ?? data.sicalCode ?? fromCache?.codigoSical ?? ''
+        ),
+        descripcion: String(data.descripcion ?? fromCache?.descripcion ?? ''),
+        tipo: String(data.tipo ?? fromCache?.tipo ?? 'BIENES'),
+        unidad: String(data.unidad ?? fromCache?.unidad ?? 'UND'),
+        cantidad: Number(data.cantidad ?? fromCache?.cantidad ?? 1),
+        serie: String(data.serie ?? fromCache?.serie ?? ''),
+        marca: String(data.marca ?? fromCache?.marca ?? ''),
+        modelo: String(data.modelo ?? fromCache?.modelo ?? ''),
+        frecuenciaCalibracion: validFreq(
+          data.frecuenciaCalibracion ?? fromCache?.frecuenciaCalibracion
+        ),
+        fechaCalibracion: String(
+          data.fechaCalibracion ?? fromCache?.fechaCalibracion ?? ''
+        ),
+        vencimientoCalibracion: String(
+          data.vencimientoCalibracion ??
+            fromCache?.vencimientoCalibracion ??
+            ''
+        ),
+        estadoActual: validEstado(data.estadoActual ?? fromCache?.estadoActual),
+        estadoActual2: String(
+          data.estadoActual2 ?? fromCache?.estadoActual2 ?? ''
+        ),
+        certificado: String(data.certificado ?? fromCache?.certificado ?? ''),
+        grEnvio: String(data.grEnvio ?? fromCache?.grEnvio ?? ''),
+        fechaEnvio: String(data.fechaEnvio ?? fromCache?.fechaEnvio ?? ''),
+        grRecepcion: String(data.grRecepcion ?? fromCache?.grRecepcion ?? ''),
+        fechaRecepcion: String(
+          data.fechaRecepcion ?? fromCache?.fechaRecepcion ?? ''
+        ),
+        ubicacionActual: validUbicacion(
+          data.ubicacionActual ?? fromCache?.ubicacionActual
+        ),
+        dni: String(data.dni ?? fromCache?.dni ?? ''),
+        nombreApellido: String(
+          data.nombreApellido ?? fromCache?.nombreApellido ?? ''
+        ),
+        cargo: String(data.cargo ?? fromCache?.cargo ?? ''),
+        area: String(data.area ?? fromCache?.area ?? ''),
+        fechaAsignacion: String(
+          data.fechaAsignacion ?? fromCache?.fechaAsignacion ?? ''
+        ),
+        contenedor: String(data.contenedor ?? fromCache?.contenedor ?? ''),
+        estante: String(data.estante ?? fromCache?.estante ?? ''),
+        letra: String(data.letra ?? fromCache?.letra ?? ''),
+        columna: String(data.columna ?? fromCache?.columna ?? ''),
+        certificadoPdfUrl: fromCache?.certificadoPdfUrl || '',
+        certificadoPdfNombre: fromCache?.certificadoPdfNombre || '',
+        certificadoPdfFecha: fromCache?.certificadoPdfFecha || '',
+        certificadosHistorial: fromCache?.certificadosHistorial || [],
+      });
+    });
+  } catch {
+    // Fallback to client list if direct fetch fails offline
+  }
+
+  const authoritativeExisting = Array.from(freshExistingById.values());
+  const usedIds = new Set(authoritativeExisting.map((eq) => eq.id));
+  const matchMap = matchImportedEquipmentList(
+    importedItems,
+    authoritativeExisting
+  );
 
   let nextIdxCounter =
-    existingItems.length > 0
-      ? Math.max(...existingItems.map((e) => Number(e.indice) || 0)) + 1
+    authoritativeExisting.length > 0
+      ? Math.max(...authoritativeExisting.map((e) => Number(e.indice) || 0)) + 1
       : 1;
 
-  const toUpdate: EquipmentItem[] = [];
+  const updateOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
   const toCreate: EquipmentItem[] = [];
 
   importedItems.forEach((incoming, idx) => {
     const matched = matchMap.get(incoming.id);
 
     if (matched) {
+      const safeId = sanitizeDocId(matched.id, 'eq');
+      const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+      const rawExisting = rawDocsById.get(matched.id);
+
       const hasExistingAssignee =
         matched.dni.trim() !== '' || matched.nombreApellido.trim() !== '';
-
+      const incomingHasAssignee =
+        incoming.dni.trim() !== '' || incoming.nombreApellido.trim() !== '';
       const incomingHasLocation =
         incoming.hasExplicitLocation === true &&
         incoming.ubicacionActual.trim() !== '';
 
-      const nextDni = hasExistingAssignee
-        ? matched.dni
-        : incoming.dni.trim() || matched.dni;
-      const nextNombre = hasExistingAssignee
-        ? matched.nombreApellido
-        : incoming.nombreApellido.trim() || matched.nombreApellido;
-      const willBeAssigned =
-        nextDni.trim() !== '' || nextNombre.trim() !== '';
-      const nextUbicacion: UbicacionActual = willBeAssigned
-        ? 'ASIGNADO'
-        : incomingHasLocation
-          ? validUbicacion(incoming.ubicacionActual)
-          : validUbicacion(matched.ubicacionActual);
-      const nextEstadoActual = incoming.estadoActual || matched.estadoActual;
-      const prevMatchedUbic = String(matched.ubicacionActual || '')
-        .trim()
-        .toUpperCase();
-      const nextEstado2 =
-        willBeAssigned && prevMatchedUbic !== 'ASIGNADO'
-          ? inferEstado2(nextEstadoActual, 'ASIGNADO')
-          : incoming.estadoActual2 || matched.estadoActual2;
+      // Strictly include ONLY changed Excel-sourced fields in the { merge: true } payload.
+      // NEVER touch PDF fields (certificateUrl, certificateBase64, certificateName,
+      // uploadedBy, certificadoPdfUrl, certificadoPdfNombre, certificadoPdfFecha,
+      // certificadosHistorial) or existing assignments/audit history, and skip no-op rows.
+      const excelMergeFields: Record<string, unknown> = {};
 
-      // Update spreadsheet fields ONLY; preserve ID, current assignment, and all PDF certificates 100% intact
-      const merged: EquipmentItem = {
-        ...matched,
-        indice:
-          Number.isFinite(Number(matched.indice)) && matched.indice > 0
-            ? matched.indice
-            : Number.isFinite(Number(incoming.indice)) && incoming.indice > 0
-              ? incoming.indice
-              : nextIdxCounter++,
-        codigoSical: incoming.codigoSical || matched.codigoSical,
-        descripcion: incoming.descripcion || matched.descripcion,
-        tipo: incoming.tipo || matched.tipo,
-        unidad: incoming.unidad || matched.unidad,
-        cantidad: Number.isFinite(Number(incoming.cantidad))
-          ? Number(incoming.cantidad)
-          : matched.cantidad,
-        serie: normalizeSerieKey(incoming.serie)
-          ? incoming.serie
-          : matched.serie || incoming.serie,
-        marca: incoming.marca || matched.marca,
-        modelo: incoming.modelo || matched.modelo,
-        frecuenciaCalibracion:
-          incoming.frecuenciaCalibracion || matched.frecuenciaCalibracion,
-        fechaCalibracion: incoming.fechaCalibracion || matched.fechaCalibracion,
-        vencimientoCalibracion:
-          incoming.vencimientoCalibracion || matched.vencimientoCalibracion,
-        estadoActual: nextEstadoActual,
-        estadoActual2: nextEstado2,
-        certificado: incoming.certificado || matched.certificado,
-        grEnvio: incoming.grEnvio || matched.grEnvio,
-        fechaEnvio: incoming.fechaEnvio || matched.fechaEnvio,
-        grRecepcion: incoming.grRecepcion || matched.grRecepcion,
-        fechaRecepcion: incoming.fechaRecepcion || matched.fechaRecepcion,
-        // Keep current assignment & assigned location intact; automatically set ASIGNADO when assigned
-        ubicacionActual: nextUbicacion,
-        dni: nextDni,
-        nombreApellido: nextNombre,
-        cargo: hasExistingAssignee
-          ? matched.cargo
-          : incoming.cargo.trim() || matched.cargo,
-        area: hasExistingAssignee
-          ? matched.area
-          : incoming.area.trim() || matched.area,
-        fechaAsignacion: hasExistingAssignee
-          ? matched.fechaAsignacion
-          : incoming.fechaAsignacion.trim() || matched.fechaAsignacion,
-        contenedor: incoming.contenedor || matched.contenedor,
-        estante: incoming.estante || matched.estante,
-        letra: incoming.letra || matched.letra,
-        columna: incoming.columna || matched.columna,
-        // Strictly preserve existing PDF certificates and links
-        certificadoPdfUrl: matched.certificadoPdfUrl || '',
-        certificadoPdfNombre: matched.certificadoPdfNombre || '',
-        certificadoPdfFecha: matched.certificadoPdfFecha || '',
-        certificadosHistorial: matched.certificadosHistorial || [],
+      if (!rawExisting || rawExisting.workspaceId !== WORKSPACE_ID) {
+        excelMergeFields.workspaceId = WORKSPACE_ID;
+      }
+      if (
+        !rawExisting ||
+        !Array.isArray(rawExisting.allowedEmails) ||
+        rawExisting.allowedEmails.length === 0
+      ) {
+        excelMergeFields.allowedEmails = ensureAllowedEmailsList(allowedEmails);
+      }
+
+      if (!(Number.isFinite(Number(matched.indice)) && matched.indice > 0)) {
+        excelMergeFields.indice =
+          Number.isFinite(Number(incoming.indice)) && incoming.indice > 0
+            ? incoming.indice
+            : nextIdxCounter++;
+      }
+
+      const setIfChangedStr = (
+        field: keyof EquipmentItem,
+        rawIncomingVal: string,
+        maxLen: number
+      ) => {
+        if (!rawIncomingVal.trim()) return;
+        const clamped = clampStr(rawIncomingVal, maxLen);
+        if (String(matched[field] ?? '') !== clamped) {
+          excelMergeFields[field] = clamped;
+        }
       };
-      toUpdate.push(merged);
+
+      setIfChangedStr('codigoSical', incoming.codigoSical, BLUEPRINT_MAX.codigoSical);
+      setIfChangedStr('descripcion', incoming.descripcion, BLUEPRINT_MAX.descripcion);
+      setIfChangedStr('tipo', incoming.tipo, BLUEPRINT_MAX.tipo);
+      setIfChangedStr('unidad', incoming.unidad, BLUEPRINT_MAX.unidad);
+
+      if (
+        Number.isFinite(Number(incoming.cantidad)) &&
+        Number(incoming.cantidad) > 0 &&
+        Number(matched.cantidad) !== Number(incoming.cantidad)
+      ) {
+        excelMergeFields.cantidad = Number(incoming.cantidad);
+      }
+      if (normalizeSerieKey(incoming.serie)) {
+        setIfChangedStr('serie', incoming.serie, BLUEPRINT_MAX.serie);
+      }
+      setIfChangedStr('marca', incoming.marca, BLUEPRINT_MAX.marca);
+      setIfChangedStr('modelo', incoming.modelo, BLUEPRINT_MAX.modelo);
+
+      if (incoming.frecuenciaCalibracion) {
+        const nextFreq = validFreq(incoming.frecuenciaCalibracion);
+        if (matched.frecuenciaCalibracion !== nextFreq) {
+          excelMergeFields.frecuenciaCalibracion = nextFreq;
+        }
+      }
+      setIfChangedStr('fechaCalibracion', incoming.fechaCalibracion, BLUEPRINT_MAX.fecha);
+      setIfChangedStr(
+        'vencimientoCalibracion',
+        incoming.vencimientoCalibracion,
+        BLUEPRINT_MAX.fecha
+      );
+      if (
+        incoming.hasExplicitEstado !== false ||
+        incoming.vencimientoCalibracion.trim() !== ''
+      ) {
+        const nextEstado = validEstado(incoming.estadoActual);
+        if (matched.estadoActual !== nextEstado) {
+          excelMergeFields.estadoActual = nextEstado;
+        }
+      }
+
+      setIfChangedStr('grEnvio', incoming.grEnvio, BLUEPRINT_MAX.grEnvio);
+      setIfChangedStr('fechaEnvio', incoming.fechaEnvio, BLUEPRINT_MAX.fecha);
+      setIfChangedStr('grRecepcion', incoming.grRecepcion, BLUEPRINT_MAX.grRecepcion);
+      setIfChangedStr('fechaRecepcion', incoming.fechaRecepcion, BLUEPRINT_MAX.fecha);
+      setIfChangedStr('certificado', incoming.certificado, BLUEPRINT_MAX.certificado);
+      setIfChangedStr('contenedor', incoming.contenedor, BLUEPRINT_MAX.contenedor);
+      setIfChangedStr('estante', incoming.estante, BLUEPRINT_MAX.estante);
+      setIfChangedStr('letra', incoming.letra, BLUEPRINT_MAX.letra);
+      setIfChangedStr('columna', incoming.columna, BLUEPRINT_MAX.columna);
+
+      // Preserve existing assignments 100%; only assign if previously unassigned and Excel brings assignee
+      if (hasExistingAssignee) {
+        if (String(matched.ubicacionActual || '').trim().toUpperCase() !== 'ASIGNADO') {
+          excelMergeFields.ubicacionActual = 'ASIGNADO';
+        }
+      } else if (incomingHasAssignee) {
+        setIfChangedStr('dni', incoming.dni, BLUEPRINT_MAX.dni);
+        setIfChangedStr(
+          'nombreApellido',
+          incoming.nombreApellido,
+          BLUEPRINT_MAX.nombreApellido
+        );
+        setIfChangedStr('cargo', incoming.cargo, BLUEPRINT_MAX.cargo);
+        setIfChangedStr('area', incoming.area, BLUEPRINT_MAX.area);
+        setIfChangedStr(
+          'fechaAsignacion',
+          incoming.fechaAsignacion,
+          BLUEPRINT_MAX.fecha
+        );
+        if (String(matched.ubicacionActual || '').trim().toUpperCase() !== 'ASIGNADO') {
+          excelMergeFields.ubicacionActual = 'ASIGNADO';
+        }
+      } else if (incomingHasLocation) {
+        const nextUbic = validUbicacion(incoming.ubicacionActual);
+        if (String(matched.ubicacionActual || '').trim().toUpperCase() !== nextUbic) {
+          excelMergeFields.ubicacionActual = nextUbic;
+        }
+      }
+
+      if (incoming.hasExplicitEstado2 === true && incoming.estadoActual2.trim()) {
+        setIfChangedStr(
+          'estadoActual2',
+          incoming.estadoActual2,
+          BLUEPRINT_MAX.estadoActual2
+        );
+      } else if (!hasExistingAssignee && incomingHasAssignee) {
+        const nextEst2 = clampStr(
+          inferEstado2(
+            validEstado(
+              excelMergeFields.estadoActual ?? matched.estadoActual
+            ),
+            'ASIGNADO'
+          ),
+          BLUEPRINT_MAX.estadoActual2
+        );
+        if (matched.estadoActual2 !== nextEst2) {
+          excelMergeFields.estadoActual2 = nextEst2;
+        }
+      }
+
+      if (Object.keys(excelMergeFields).length > 0) {
+        excelMergeFields.updatedAt = serverTimestamp();
+        updateOps.push((b) => b.set(ref, excelMergeFields, { merge: true }));
+      }
     } else {
       let newId = sanitizeDocId(
         `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1420,15 +1585,9 @@ export async function upsertImportedEquipmentToFirestore(
     }
   });
 
-  // Update existing items in bounded parallel chunks (preserves legacy docs & PDFs)
-  const UPDATE_CONCURRENCY = 10;
-  for (let i = 0; i < toUpdate.length; i += UPDATE_CONCURRENCY) {
-    const slice = toUpdate.slice(i, i + UPDATE_CONCURRENCY);
-    await Promise.all(
-      slice.map((item) =>
-        saveEquipmentToFirestore(item, false, allowedEmails, effectiveUid)
-      )
-    );
+  // Update existing items in safe writeBatch chunks with { merge: true } (100% PDF/assignment safe)
+  if (updateOps.length > 0) {
+    await commitInChunks(updateOps, path, OperationType.UPDATE);
   }
 
   // Create new items via chunked batches
@@ -1446,16 +1605,12 @@ export async function upsertImportedEquipmentToFirestore(
         })
       );
     });
-    await commitInChunks(
-      ops,
-      `workspaces/${WORKSPACE_ID}/equipment`,
-      OperationType.CREATE
-    );
+    await commitInChunks(ops, path, OperationType.CREATE);
   }
 
   return {
     createdCount: toCreate.length,
-    updatedCount: toUpdate.length,
+    updatedCount: updateOps.length,
   };
 }
 
@@ -1510,6 +1665,60 @@ export async function migrateEquipmentLocationsInFirestore(): Promise<number> {
 
   await commitInChunks(ops, path, OperationType.UPDATE);
   return ops.length;
+}
+
+export function isSampleEquipmentCode(rawCode: unknown): boolean {
+  const code = String(rawCode ?? '').trim().toUpperCase();
+  return code.startsWith('8080-');
+}
+
+export async function deleteSampleEquipmentFromFirestore(): Promise<{
+  deletedCount: number;
+  keptCount: number;
+}> {
+  const path = `workspaces/${WORKSPACE_ID}/equipment`;
+  const currentEmail = auth.currentUser?.email
+    ? normalizeEmail(auth.currentUser.email)
+    : '';
+  if (currentEmail !== BOOTSTRAP_ADMIN_EMAIL) {
+    handleFirestoreError(
+      new Error(
+        'Acción restringida: solo aninetorres351@gmail.com puede eliminar datos de ejemplo.'
+      ),
+      OperationType.DELETE,
+      path
+    );
+  }
+
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'equipment');
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  let keptCount = 0;
+
+  try {
+    const snap = await getDocs(colRef);
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      const isSample =
+        isSampleEquipmentCode(data.sicalCode) ||
+        isSampleEquipmentCode(data.codigoSical);
+      if (isSample) {
+        ops.push((b) => b.delete(d.ref));
+      } else {
+        keptCount++;
+      }
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+
+  if (ops.length > 0) {
+    await commitInChunks(ops, path, OperationType.DELETE);
+  }
+
+  return {
+    deletedCount: ops.length,
+    keptCount,
+  };
 }
 
 export async function batchImportEquipmentToFirestore(
