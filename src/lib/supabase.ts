@@ -1,16 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 
-export const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL ||
-  'https://hbmxdyseqabcztlaetsu.supabase.co';
+export const SUPABASE_URL = 'https://hbmxdyseqabcztlaetsw.supabase.co';
 
-export const SUPABASE_PUBLISHABLE_KEY =
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  'sb_publishable_KvmmoYDgBKOlrD5stor3dQ_piQi3B1i';
+export const SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhibXhkeXNlcWFiY3p0bGFldHN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDUwNzUsImV4cCI6MjExMTcyMTA3NX0.Oq9WrZ8RZIYfn2lg3oSifrY8peArPvu6vao2ZDL-Bso';
 
 export const CERTIFICATES_BUCKET = 'certificados-equipos';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     persistSession: false,
     autoRefreshToken: false,

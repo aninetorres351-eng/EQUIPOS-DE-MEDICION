@@ -69,6 +69,7 @@ export function extractDetailedErrorMessage(
       status?: string | number;
       error?: string;
       details?: string;
+      originalError?: unknown;
     };
     const parts = [baseMsg || err.message || fallback];
     if (
@@ -85,7 +86,14 @@ export function extractDetailedErrorMessage(
     if (extraObj.details && typeof extraObj.details === 'string') {
       parts.push(extraObj.details);
     }
-    return parts.filter(Boolean).join(' ');
+    if (extraObj.originalError instanceof Error && extraObj.originalError.message && !parts[0].includes(extraObj.originalError.message)) {
+      parts.push(extraObj.originalError.message);
+    }
+    const joined = parts.filter(Boolean).join(' ');
+    if (joined.toLowerCase().includes('failed to fetch')) {
+      return `${joined} — No se pudo conectar con Supabase Storage (${SUPABASE_URL}). Verifica que el proyecto Supabase esté activo (no pausado), que la URL/clave anon correspondan al mismo proyecto y que no haya bloqueo de red o CORS.`;
+    }
+    return joined;
   }
 
   if (err && typeof err === 'object') {
@@ -213,9 +221,14 @@ export async function uploadPdfToSupabaseStorage(params: {
   const uploadedBy = clampUtf8((params.uploadedBy || '').trim(), 160);
 
   try {
+    const uploadPayload =
+      file.type === 'application/pdf'
+        ? file
+        : new File([file], cleanFileName, { type: 'application/pdf' });
+
     const { data, error: uploadError } = await supabase.storage
       .from(CERTIFICATES_BUCKET)
-      .upload(objectPath, file, {
+      .upload(objectPath, uploadPayload, {
         contentType: 'application/pdf',
         cacheControl: '3600',
         upsert: true,
