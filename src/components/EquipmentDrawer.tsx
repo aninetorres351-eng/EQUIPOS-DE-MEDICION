@@ -33,11 +33,13 @@ import {
 } from '../utils/equipmentHelpers';
 import {
   deleteCertificateFromFirestore,
+  deletePdfFromSupabaseStorage,
+  extractDetailedErrorMessage,
   formatBytes,
-  readPdfFileAsBase64,
-  saveCertificateBase64ToFirestore,
+  isSupabaseStorageUrl,
+  uploadPdfToSupabaseStorage,
 } from '../utils/certificateStorage';
-import { sanitizeDocId, WORKSPACE_ID } from '../utils/firestoreService';
+import { sanitizeDocId } from '../utils/firestoreService';
 import { LocationField } from './LocationField';
 import { getEquipmentCertificates } from './PdfPreviewModal';
 
@@ -79,8 +81,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   isNew,
   canEdit,
   currentUserName,
-  currentUserUid,
-  allowedEmails,
+  currentUserUid: _currentUserUid,
+  allowedEmails: _allowedEmails,
   personnel,
   locationOptions,
   onClose,
@@ -192,23 +194,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   };
 
   const formatPdfActionError = (err: unknown, fallback: string): string => {
-    const raw = err instanceof Error ? err.message : String(err || '');
-    try {
-      const parsed = JSON.parse(raw) as {
-        error?: string;
-        path?: string;
-        operationType?: string;
-      };
-      if (parsed && typeof parsed.error === 'string') {
-        const pathInfo = parsed.path
-          ? ` [${parsed.operationType ? `${parsed.operationType} ` : ''}${parsed.path}]`
-          : '';
-        return `${fallback} (${parsed.error}${pathInfo})`;
-      }
-    } catch {
-      // Plain error message
-    }
-    return raw || fallback;
+    const detailed = extractDetailedErrorMessage(err, '');
+    return detailed || fallback;
   };
 
   const applyCertificateChange = async (
@@ -237,47 +224,23 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
     file: File,
     effectiveCalDate: string
   ): Promise<EquipmentCertificate> => {
-    const { fileName, base64Data, sizeBytes } = await readPdfFileAsBase64(file);
-    const safeEquipoId = !isNew
-      ? form.id
-      : sanitizeDocId(form.id, 'eq');
+    const safeEquipoId = sanitizeDocId(form.id, 'eq');
     const safeCertId = sanitizeDocId(
       `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       'cert'
     );
 
-    if (!isNew) {
-      return saveCertificateBase64ToFirestore({
-        equipmentId: safeEquipoId,
-        certId: safeCertId,
-        fileName,
-        base64Data,
-        sizeBytes,
-        calibrationDate: effectiveCalDate,
-        uploadedBy: currentUserName,
-        allowedEmails,
-        uid: currentUserUid,
-      });
-    }
-
-    return {
-      id: safeCertId,
-      fileName,
-      url: `firestore:${safeCertId}`,
-      storagePath: `workspaces/${WORKSPACE_ID}/equipment/${safeEquipoId}/certificates/${safeCertId}`.slice(
-        0,
-        400
-      ),
-      calibrationDate: effectiveCalDate.slice(0, 20),
-      uploadedAt: new Date().toISOString().slice(0, 40),
-      uploadedBy: (currentUserName || '').trim().slice(0, 160),
-      sizeBytes,
-      base64Data,
-    };
+    return uploadPdfToSupabaseStorage({
+      equipmentId: safeEquipoId,
+      certId: safeCertId,
+      file,
+      calibrationDate: effectiveCalDate,
+      uploadedBy: currentUserName,
+    });
   };
 
   const handleUploadNewPdf = async (file: File) => {
-    if (!canEdit) return;
+    if (!canEdit || uploadingPdf) return;
     setPdfError('');
     setPdfNotice('');
     setUploadingPdf(true);
@@ -291,16 +254,14 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
       const nextHistory = [uploaded, ...certificates].slice(0, 50);
       await applyCertificateChange(
         nextHistory,
-        'Certificado PDF guardado en Firestore.'
+        'Certificado PDF subido a Supabase Storage y enlazado en Firestore.'
       );
     } catch (err) {
-      if (!isNew && uploaded && !uploaded.base64Data) {
-        await deleteCertificateFromFirestore(form.id, uploaded.id).catch(
-          () => {}
-        );
+      if (uploaded) {
+        await deletePdfFromSupabaseStorage(uploaded).catch(() => {});
       }
       setPdfError(
-        formatPdfActionError(err, 'No se pudo guardar el certificado PDF.')
+        formatPdfActionError(err, 'No se pudo subir el certificado PDF.')
       );
     } finally {
       setUploadingPdf(false);
@@ -308,7 +269,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
   };
 
   const handleReplacePdf = async (file: File, targetCertId: string) => {
-    if (!canEdit) return;
+    if (!canEdit || uploadingPdf) return;
     setPdfError('');
     setPdfNotice('');
     setUploadingPdf(true);
@@ -330,21 +291,21 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
       await applyCertificateChange(
         nextHistory.slice(0, 50),
-        'Certificado PDF reemplazado correctamente.'
+        'Certificado PDF reemplazado en Supabase Storage y URL actualizada en Firestore.'
       );
 
-      if (!isNew && targetCert && !targetCert.base64Data) {
-        try {
-          await deleteCertificateFromFirestore(form.id, targetCert.id);
-        } catch {
-          // Ignore old document deletion failure if already absent
+      if (targetCert) {
+        if (isSupabaseStorageUrl(targetCert.url)) {
+          await deletePdfFromSupabaseStorage(targetCert).catch(() => {});
+        } else if (!isNew && !targetCert.base64Data) {
+          await deleteCertificateFromFirestore(form.id, targetCert.id).catch(
+            () => {}
+          );
         }
       }
     } catch (err) {
-      if (!isNew && uploaded && !uploaded.base64Data) {
-        await deleteCertificateFromFirestore(form.id, uploaded.id).catch(
-          () => {}
-        );
+      if (uploaded) {
+        await deletePdfFromSupabaseStorage(uploaded).catch(() => {});
       }
       setPdfError(
         formatPdfActionError(err, 'No se pudo reemplazar el certificado PDF.')
@@ -366,7 +327,9 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
         nextHistory,
         'Certificado PDF eliminado.'
       );
-      if (!isNew && !cert.base64Data) {
+      if (isSupabaseStorageUrl(cert.url)) {
+        await deletePdfFromSupabaseStorage(cert).catch(() => {});
+      } else if (!isNew && !cert.base64Data) {
         await deleteCertificateFromFirestore(form.id, cert.id).catch(() => {});
       }
     } catch (err) {
@@ -795,7 +758,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                         Certificado de Calibración en PDF
                       </h4>
                       <p className="text-[11px] text-slate-400">
-                        Formato PDF (máximo 900 KB). Se guarda en Firestore y conserva el historial de certificados anteriores.
+                        Formato PDF (máx. 50 MB). Se sube a Supabase Storage y guarda únicamente la URL pública en Firestore, conservando el historial.
                       </p>
                     </div>
                   </div>
@@ -845,6 +808,8 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                             e.target.value = '';
                             if (file && replaceTargetId) {
                               void handleReplacePdf(file, replaceTargetId);
+                            } else {
+                              setReplaceTargetId(null);
                             }
                           }}
                         />
@@ -866,7 +831,7 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
                     {uploadingPdf && (
                       <div className="text-[11px] text-[#38bdf8] font-medium">
-                        Procesando y guardando PDF en Firestore...
+                        Subiendo PDF a Supabase Storage y guardando URL en Firestore...
                       </div>
                     )}
                   </div>

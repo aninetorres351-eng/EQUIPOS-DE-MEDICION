@@ -6,6 +6,11 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  CERTIFICATES_BUCKET,
+  supabase,
+  SUPABASE_URL,
+} from '../lib/supabase';
 import { EquipmentCertificate } from '../types/equipment';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
@@ -14,8 +19,10 @@ import {
   WORKSPACE_ID,
 } from './firestoreService';
 
-// 900 KB binary PDF limit requested by user
+// Legacy Firestore Base64 binary PDF limit (kept for backward compatibility)
 export const MAX_PDF_BYTES = 900 * 1024;
+// Supabase Storage public bucket PDF limit (50 MB)
+export const MAX_SUPABASE_PDF_BYTES = 50 * 1024 * 1024;
 // Safe Base64 chunk size per Firestore document (well below Firestore's 1 MiB document limit)
 const CHUNK_SIZE_CHARS = 700_000;
 
@@ -24,6 +31,259 @@ export function formatBytes(bytes?: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function extractDetailedErrorMessage(
+  err: unknown,
+  fallback = 'Error inesperado durante la operación.'
+): string {
+  if (typeof err === 'string') {
+    const trimmed = err.trim();
+    if (!trimmed) return fallback;
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: string;
+        message?: string;
+        path?: string;
+        operationType?: string;
+      };
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        const pathInfo = parsed.path
+          ? ` [${parsed.operationType ? `${parsed.operationType} ` : ''}${parsed.path}]`
+          : '';
+        return `${parsed.error.trim()}${pathInfo}`;
+      }
+      if (parsed && typeof parsed.message === 'string' && parsed.message.trim()) {
+        return parsed.message.trim();
+      }
+    } catch {
+      // Plain text error string
+    }
+    return trimmed;
+  }
+
+  if (err instanceof Error) {
+    const baseMsg = extractDetailedErrorMessage(err.message, '');
+    const extraObj = err as Error & {
+      statusCode?: string | number;
+      status?: string | number;
+      error?: string;
+      details?: string;
+    };
+    const parts = [baseMsg || err.message || fallback];
+    if (
+      extraObj.error &&
+      typeof extraObj.error === 'string' &&
+      !parts[0].includes(extraObj.error)
+    ) {
+      parts.push(`(${extraObj.error})`);
+    }
+    const code = extraObj.statusCode ?? extraObj.status;
+    if (code !== undefined && code !== null && String(code).trim() !== '') {
+      parts.push(`[HTTP ${String(code)}]`);
+    }
+    if (extraObj.details && typeof extraObj.details === 'string') {
+      parts.push(extraObj.details);
+    }
+    return parts.filter(Boolean).join(' ');
+  }
+
+  if (err && typeof err === 'object') {
+    const obj = err as Record<string, unknown>;
+    const rawMsg =
+      typeof obj.message === 'string'
+        ? obj.message.trim()
+        : typeof obj.error_description === 'string'
+          ? obj.error_description.trim()
+          : typeof obj.error === 'string'
+            ? obj.error.trim()
+            : '';
+    const status = obj.statusCode ?? obj.status;
+    const errorTag =
+      typeof obj.error === 'string' && obj.error.trim() !== rawMsg
+        ? obj.error.trim()
+        : '';
+    if (rawMsg) {
+      return [
+        rawMsg,
+        errorTag ? `(${errorTag})` : '',
+        status !== undefined && status !== null ? `[HTTP ${String(status)}]` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    try {
+      return JSON.stringify(obj);
+    } catch {
+      return fallback;
+    }
+  }
+
+  return fallback;
+}
+
+function sanitizeStorageFileSlug(fileName: string): string {
+  const withoutExt = fileName.replace(/\.pdf$/i, '');
+  const ascii = withoutExt
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80);
+  return `${ascii || 'certificado'}.pdf`;
+}
+
+export function isSupabaseStorageUrl(url?: string): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  const publicPrefix = `/storage/v1/object/public/${CERTIFICATES_BUCKET}/`;
+  return (
+    trimmed.includes(publicPrefix) ||
+    (trimmed.startsWith(SUPABASE_URL) && trimmed.includes(CERTIFICATES_BUCKET))
+  );
+}
+
+export function extractSupabaseObjectPath(
+  cert: Pick<EquipmentCertificate, 'url' | 'storagePath'>
+): string | null {
+  const url = typeof cert.url === 'string' ? cert.url.trim() : '';
+  const marker = `/storage/v1/object/public/${CERTIFICATES_BUCKET}/`;
+  const idx = url.indexOf(marker);
+  if (idx >= 0) {
+    const rawKey = url.slice(idx + marker.length).split('?')[0];
+    if (rawKey) {
+      try {
+        return decodeURIComponent(rawKey);
+      } catch {
+        return rawKey;
+      }
+    }
+  }
+
+  const sp = typeof cert.storagePath === 'string' ? cert.storagePath.trim() : '';
+  if (
+    sp &&
+    isSupabaseStorageUrl(url) &&
+    !sp.startsWith('workspaces/') &&
+    !sp.startsWith('certificates/')
+  ) {
+    return sp;
+  }
+
+  return null;
+}
+
+export async function uploadPdfToSupabaseStorage(params: {
+  equipmentId: string;
+  certId?: string;
+  file: File;
+  calibrationDate: string;
+  uploadedBy?: string;
+}): Promise<EquipmentCertificate> {
+  const { file } = params;
+  if (!file) {
+    throw new Error('No se seleccionó ningún archivo PDF.');
+  }
+
+  const cleanFileName = clampUtf8(file.name.trim(), 255) || 'certificado.pdf';
+  const isPdfMime = file.type === 'application/pdf';
+  const isPdfExt = cleanFileName.toLowerCase().endsWith('.pdf');
+  if (!isPdfMime && !isPdfExt) {
+    throw new Error('Solo se permiten archivos en formato PDF (.pdf).');
+  }
+  if (file.size <= 0) {
+    throw new Error('El archivo PDF seleccionado está vacío (0 bytes).');
+  }
+  if (file.size > MAX_SUPABASE_PDF_BYTES) {
+    throw new Error(
+      `El archivo PDF (${formatBytes(file.size)}) supera el límite permitido de ${formatBytes(MAX_SUPABASE_PDF_BYTES)}.`
+    );
+  }
+
+  const safeEquipoId = sanitizeDocId(params.equipmentId, 'eq');
+  const safeCertId = sanitizeDocId(
+    params.certId ||
+      `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    'cert'
+  );
+  const safeSlug = sanitizeStorageFileSlug(cleanFileName);
+  const objectPath = `${safeEquipoId}/${safeCertId}_${safeSlug}`.slice(0, 380);
+  const cleanCalDate = clampUtf8(params.calibrationDate || '', 20);
+  const uploadedAt = new Date().toISOString().slice(0, 40);
+  const uploadedBy = clampUtf8((params.uploadedBy || '').trim(), 160);
+
+  try {
+    const { data, error: uploadError } = await supabase.storage
+      .from(CERTIFICATES_BUCKET)
+      .upload(objectPath, file, {
+        contentType: 'application/pdf',
+        cacheControl: '3600',
+        upsert: true,
+      });
+
+    if (uploadError) {
+      throw new Error(
+        extractDetailedErrorMessage(
+          uploadError,
+          'Error al subir el PDF a Supabase Storage.'
+        )
+      );
+    }
+
+    const storedPath = (data?.path || objectPath).slice(0, 400);
+    const { data: publicUrlData } = supabase.storage
+      .from(CERTIFICATES_BUCKET)
+      .getPublicUrl(storedPath);
+
+    const publicUrl = String(publicUrlData?.publicUrl || '').trim();
+    if (!publicUrl || !publicUrl.startsWith('http')) {
+      throw new Error(
+        'Supabase Storage no devolvió una URL pública válida para el archivo subido.'
+      );
+    }
+    if (publicUrl.length > 1000) {
+      throw new Error(
+        'La URL pública generada supera el límite de 1000 caracteres permitido en Firestore.'
+      );
+    }
+
+    return {
+      id: safeCertId,
+      fileName: cleanFileName,
+      url: publicUrl,
+      storagePath: storedPath,
+      calibrationDate: cleanCalDate,
+      uploadedAt,
+      uploadedBy,
+      sizeBytes: Math.max(1, Math.round(file.size)),
+    };
+  } catch (err) {
+    throw new Error(
+      extractDetailedErrorMessage(
+        err,
+        'No se pudo subir el certificado PDF a Supabase Storage.'
+      )
+    );
+  }
+}
+
+export async function deletePdfFromSupabaseStorage(
+  cert: Pick<EquipmentCertificate, 'url' | 'storagePath'>
+): Promise<void> {
+  const objectPath = extractSupabaseObjectPath(cert);
+  if (!objectPath) return;
+
+  const { error } = await supabase.storage
+    .from(CERTIFICATES_BUCKET)
+    .remove([objectPath]);
+  if (error) {
+    throw new Error(
+      extractDetailedErrorMessage(
+        error,
+        'No se pudo eliminar el archivo PDF de Supabase Storage.'
+      )
+    );
+  }
 }
 
 function normalizeAllowedEmails(allowedEmails: string[]): string[] {
@@ -359,15 +619,33 @@ export async function downloadCertificatePdf(
     cert.url &&
     (cert.url.startsWith('http://') || cert.url.startsWith('https://'))
   ) {
-    const link = document.createElement('a');
-    link.href = cert.url;
-    link.download = fileName;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    return;
+    try {
+      const response = await fetch(cert.url);
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        throw new Error(
+          `Error HTTP ${response.status} al descargar el certificado PDF${
+            errBody ? `: ${errBody}` : '.'
+          }`
+        );
+      }
+      const blob = await response.blob();
+      triggerBlobDownload(blob);
+      return;
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('Error HTTP ')) {
+        throw err;
+      }
+      const link = document.createElement('a');
+      link.href = cert.url;
+      link.download = fileName;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
   }
 
   const effectiveCertId = resolveCertificateId(cert);

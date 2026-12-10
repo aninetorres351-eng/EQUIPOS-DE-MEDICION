@@ -411,14 +411,13 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
     BLUEPRINT_MAX.displayName
   );
 
-  // 2. Ensure user profile doc exists (skip write if unchanged or if write quota reached)
+  // 2. Ensure user profile doc exists (never write on sign-in for existing profiles)
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
   try {
     const existingUserSnap = await getDoc(userRef);
-    const photoURL = clampStr(user.photoURL || '', 500);
-
     if (!existingUserSnap.exists()) {
+      const photoURL = clampStr(user.photoURL || '', 500);
       await setDoc(userRef, {
         uid: user.uid,
         email: clampStr(user.email || emailLower, BLUEPRINT_MAX.email),
@@ -428,24 +427,12 @@ export async function initializeUserAndCheckAccess(user: User): Promise<{
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-    } else {
-      const existingUserData = existingUserSnap.data();
-      const needsProfileSync =
-        String(existingUserData.displayName || '') !== resolvedDisplayName ||
-        String(existingUserData.photoURL || '') !== photoURL;
-      if (needsProfileSync) {
-        await updateDoc(userRef, {
-          displayName: resolvedDisplayName,
-          photoURL,
-          updatedAt: serverTimestamp(),
-        });
-      }
     }
   } catch (error) {
     if (!isQuotaExceededError(error)) {
       handleFirestoreError(error, OperationType.WRITE, userPath);
     }
-    console.warn('No se pudo actualizar el perfil de usuario por límite de cuota:', error);
+    console.warn('No se pudo crear el perfil de usuario por límite de cuota:', error);
   }
 
   // 3. If Admin, ensure shared SEPCON workspace exists
@@ -631,10 +618,15 @@ export function subscribeToEquipment(
                 ]
               : [];
 
+        const cleanDni = String(data.dni || '');
+        const cleanNombre = String(data.nombreApellido || '');
+        const isAssigned =
+          cleanDni.trim() !== '' || cleanNombre.trim() !== '';
+
         return {
           id: d.id,
           indice: Number(data.indice) || 1,
-          codigoSical: String(data.codigoSical || ''),
+          codigoSical: String(data.codigoSical || data.sicalCode || ''),
           descripcion: String(data.descripcion || ''),
           tipo: String(data.tipo || 'BIENES'),
           unidad: String(data.unidad || 'UND'),
@@ -652,9 +644,11 @@ export function subscribeToEquipment(
           fechaEnvio: String(data.fechaEnvio || ''),
           grRecepcion: String(data.grRecepcion || ''),
           fechaRecepcion: String(data.fechaRecepcion || ''),
-          ubicacionActual: validUbicacion(data.ubicacionActual),
-          dni: String(data.dni || ''),
-          nombreApellido: String(data.nombreApellido || ''),
+          ubicacionActual: isAssigned
+            ? 'ASIGNADO'
+            : validUbicacion(data.ubicacionActual),
+          dni: cleanDni,
+          nombreApellido: cleanNombre,
           cargo: String(data.cargo || ''),
           area: String(data.area || ''),
           fechaAsignacion: String(data.fechaAsignacion || ''),

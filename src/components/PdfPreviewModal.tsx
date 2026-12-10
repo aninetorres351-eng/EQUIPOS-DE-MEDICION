@@ -233,9 +233,20 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               setLoadingPdf(false);
               return;
             }
+          } else {
+            const errBody = await response.text().catch(() => '');
+            if (!cancelled) {
+              setLoadError(
+                `No se pudo cargar el certificado PDF (HTTP ${response.status})${
+                  errBody ? `: ${errBody}` : '.'
+                }`
+              );
+              setLoadingPdf(false);
+            }
+            return;
           }
         } catch {
-          // Fall back to direct URL if CORS prevents fetching bytes
+          // Fall back to direct URL in iframe if CORS prevents fetching bytes
         }
         if (!cancelled) {
           setResolvedUrl(activeCertUrl);
@@ -695,7 +706,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
           {loadingPdf ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-2 text-slate-300 text-xs">
               <Loader2 className="w-6 h-6 animate-spin text-[#38bdf8]" />
-              <span>Cargando certificado PDF desde Firestore...</span>
+              <span>Cargando certificado PDF...</span>
             </div>
           ) : loadError ? (
             <div className="flex-1 flex items-center justify-center p-4">
@@ -760,7 +771,9 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
           <span>
             {activeCert.uploadedBy
               ? `Subido por ${activeCert.uploadedBy}`
-              : 'Guardado en Firestore (Base64)'}
+              : activeCert.url?.startsWith('http')
+                ? 'Almacenado en Supabase Storage'
+                : 'Guardado en Firestore (Base64)'}
             {activeCert.sizeBytes
               ? ` · ${formatBytes(activeCert.sizeBytes)}`
               : ''}

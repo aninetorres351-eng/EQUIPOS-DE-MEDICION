@@ -100,7 +100,6 @@ import {
   initializeUserAndCheckAccess,
   isSampleEquipmentCode,
   logEquipmentAuditEvent,
-  migrateEquipmentLocationsInFirestore,
   rejectAccessRequest,
   removeAuthorizedMember,
   sanitizeDocId,
@@ -314,8 +313,6 @@ export default function App() {
   const [equipmentSynced, setEquipmentSynced] = useState(false);
   const [personnelSynced, setPersonnelSynced] = useState(false);
   const migrationAttemptedRef = useRef(false);
-  const locationMigrationAttemptedRef = useRef(false);
-  const sampleCleanupAttemptedRef = useRef(false);
 
   // --- UI State ---
   const [activeTab, setActiveTab] = useState<ViewTab>('inventario');
@@ -410,8 +407,6 @@ export default function App() {
         setAuditLogs([]);
         setEquipmentSynced(false);
         setPersonnelSynced(false);
-        locationMigrationAttemptedRef.current = false;
-        sampleCleanupAttemptedRef.current = false;
         setAuthLoading(false);
         return;
       }
@@ -600,54 +595,6 @@ export default function App() {
     user?.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
   const isAdmin = userRole === 'ADMIN' || isBootstrapAdmin;
   const effectiveCanViewHistory = isAdmin || canViewHistory;
-
-  // Automatic one-time migration on Firestore equipment records:
-  // "ALM MALV" -> "ALMACEN" and assigned equipment -> "ASIGNADO"
-  useEffect(() => {
-    if (
-      !user ||
-      !isAuthorized ||
-      !canEdit ||
-      !equipmentSynced ||
-      locationMigrationAttemptedRef.current
-    ) {
-      return;
-    }
-    locationMigrationAttemptedRef.current = true;
-    const needsLocationMigration = items.some((eq) => {
-      const rawUbic = String(eq.ubicacionActual || '').trim().toUpperCase();
-      const hasAssignee =
-        eq.dni.trim() !== '' || eq.nombreApellido.trim() !== '';
-      return (
-        (hasAssignee && rawUbic !== 'ASIGNADO') ||
-        (!hasAssignee && rawUbic === 'ALM MALV')
-      );
-    });
-    if (!needsLocationMigration) return;
-    void migrateEquipmentLocationsInFirestore().catch((err) => {
-      console.error('Error migrating equipment locations in Firestore:', err);
-    });
-  }, [user, isAuthorized, canEdit, equipmentSynced, items]);
-
-  // Automatic one-time cleanup of legacy 8080-... sample records (never touches B... or PDFs)
-  useEffect(() => {
-    if (
-      !user ||
-      !isAuthorized ||
-      !isBootstrapAdmin ||
-      !equipmentSynced ||
-      sampleCleanupAttemptedRef.current
-    ) {
-      return;
-    }
-    sampleCleanupAttemptedRef.current = true;
-    if (!items.some((i) => isSampleEquipmentCode(i.codigoSical))) {
-      return;
-    }
-    void deleteSampleEquipmentFromFirestore().catch((err) => {
-      console.error('Error cleaning up 8080- sample records:', err);
-    });
-  }, [user, isAuthorized, isBootstrapAdmin, equipmentSynced, items]);
 
   useEffect(() => {
     if (activeTab === 'historial' && !effectiveCanViewHistory) {
@@ -1088,14 +1035,14 @@ export default function App() {
   const handleAutoPersistCertificates = async (updated: EquipmentItem) => {
     if (!canEdit || !user) return;
     const prev = items.find((i) => i.id === updated.id);
-    const ok = await runCloudWrite(
-      'guardar el certificado PDF del equipo',
-      saveEquipmentToFirestore(updated, false, allowedEmails, user.uid)
-    );
-    if (!ok) {
-      throw new Error(
-        'No se pudo guardar la referencia del certificado en Firestore.'
+    setCloudError('');
+    try {
+      await saveEquipmentToFirestore(updated, false, allowedEmails, user.uid);
+    } catch (err) {
+      setCloudError(
+        formatCloudWriteError('guardar la URL del certificado PDF', err)
       );
+      throw err;
     }
     setDrawerItem(updated);
     if (prev) {

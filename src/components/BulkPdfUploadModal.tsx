@@ -12,7 +12,6 @@ import {
   FileUp,
   Loader2,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -29,19 +28,17 @@ import {
   normalizeSicalKey,
 } from '../utils/equipmentHelpers';
 import {
+  deletePdfFromSupabaseStorage,
+  extractDetailedErrorMessage,
   formatBytes,
-  MAX_PDF_BYTES,
-  saveCertificateBase64ToFirestore,
+  MAX_SUPABASE_PDF_BYTES,
+  uploadPdfToSupabaseStorage,
 } from '../utils/certificateStorage';
 import {
   isQuotaExceededError,
   logEquipmentAuditEvent,
   saveEquipmentToFirestore,
 } from '../utils/firestoreService';
-import {
-  BASE64_OPTIMIZE_THRESHOLD,
-  preparePdfForFirestoreUpload,
-} from '../utils/pdfCompression';
 
 const BATCH_SIZE = 5;
 const MATCHED_PAGE_SIZE = 50;
@@ -119,14 +116,6 @@ function isTokenBounded(haystackUpper: string, needleUpper: string): boolean {
   } catch {
     return false;
   }
-}
-
-function estimateRequiresCompression(fileSizeBytes: number): boolean {
-  const estimatedBase64 = Math.ceil((fileSizeBytes * 4) / 3);
-  return (
-    fileSizeBytes > MAX_PDF_BYTES ||
-    estimatedBase64 > BASE64_OPTIMIZE_THRESHOLD
-  );
 }
 
 function findBestEquipmentMatchForFilename(
@@ -324,113 +313,138 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
     setSaveError('');
     setSaveResult(null);
 
-    // Yield one animation frame so the loading state renders smoothly even for 500+ files
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      // Yield one animation frame so the loading state renders smoothly even for 500+ files
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const usedTargets = new Set<string>();
-    entries.forEach((ent) => {
-      if (ent.selectedEquipmentId && !ent.omitted && !ent.readError) {
-        usedTargets.add(ent.selectedEquipmentId);
+      const usedTargets = new Set<string>();
+      entries.forEach((ent) => {
+        if (ent.selectedEquipmentId && !ent.omitted && !ent.readError) {
+          usedTargets.add(ent.selectedEquipmentId);
+        }
+      });
+
+      const nextEntries: PdfMatchEntry[] = [];
+
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        const rowId = `pdf-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+        const cleanName = file.name.trim() || `certificado-${i + 1}.pdf`;
+        const isPdfMime = file.type === 'application/pdf';
+        const isPdfExt = cleanName.toLowerCase().endsWith('.pdf');
+
+        if (!isPdfMime && !isPdfExt) {
+          nextEntries.push({
+            rowId,
+            file: null,
+            fileName: cleanName,
+            sizeBytes: file.size,
+            needsCompression: false,
+            readError: 'Formato inválido (solo se permiten archivos .pdf).',
+            initialBucket: 'review',
+            issueReason: 'No es un archivo PDF',
+            selectedEquipmentId: '',
+            omitted: true,
+          });
+          continue;
+        }
+
+        if (file.size <= 0) {
+          nextEntries.push({
+            rowId,
+            file: null,
+            fileName: cleanName,
+            sizeBytes: 0,
+            needsCompression: false,
+            readError: 'El archivo PDF está vacío (0 bytes).',
+            initialBucket: 'review',
+            issueReason: 'Archivo vacío',
+            selectedEquipmentId: '',
+            omitted: true,
+          });
+          continue;
+        }
+
+        if (file.size > MAX_SUPABASE_PDF_BYTES) {
+          nextEntries.push({
+            rowId,
+            file: null,
+            fileName: cleanName,
+            sizeBytes: file.size,
+            needsCompression: false,
+            readError: `El archivo (${formatBytes(file.size)}) supera el límite máximo de ${formatBytes(MAX_SUPABASE_PDF_BYTES)}.`,
+            initialBucket: 'review',
+            issueReason: `Supera ${formatBytes(MAX_SUPABASE_PDF_BYTES)}`,
+            selectedEquipmentId: '',
+            omitted: true,
+          });
+          continue;
+        }
+
+        const match = findBestEquipmentMatchForFilename(
+          cleanName,
+          indexedEquipment
+        );
+
+        if (match.equipmentId && !usedTargets.has(match.equipmentId)) {
+          usedTargets.add(match.equipmentId);
+          nextEntries.push({
+            rowId,
+            file,
+            fileName: cleanName,
+            sizeBytes: file.size,
+            needsCompression: false,
+            matchedBy: match.matchedBy,
+            initialBucket: 'matched',
+            selectedEquipmentId: match.equipmentId,
+            omitted: false,
+            processStatus: 'pending',
+          });
+        } else if (match.equipmentId && usedTargets.has(match.equipmentId)) {
+          const dupEq = equipmentById.get(match.equipmentId);
+          nextEntries.push({
+            rowId,
+            file,
+            fileName: cleanName,
+            sizeBytes: file.size,
+            needsCompression: false,
+            initialBucket: 'review',
+            issueReason: `Duplicado: otro PDF ya emparejó con ${
+              dupEq?.serie || dupEq?.codigoSical || 'este equipo'
+            }`,
+            selectedEquipmentId: '',
+            omitted: false,
+            processStatus: 'pending',
+          });
+        } else {
+          nextEntries.push({
+            rowId,
+            file,
+            fileName: cleanName,
+            sizeBytes: file.size,
+            needsCompression: false,
+            initialBucket: 'review',
+            issueReason: match.reason || 'Sin coincidencia encontrada',
+            selectedEquipmentId: '',
+            omitted: false,
+            processStatus: 'pending',
+          });
+        }
       }
-    });
 
-    const nextEntries: PdfMatchEntry[] = [];
-
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
-      const rowId = `pdf-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
-      const cleanName = file.name.trim() || `certificado-${i + 1}.pdf`;
-      const isPdfMime = file.type === 'application/pdf';
-      const isPdfExt = cleanName.toLowerCase().endsWith('.pdf');
-
-      if (!isPdfMime && !isPdfExt) {
-        nextEntries.push({
-          rowId,
-          file: null,
-          fileName: cleanName,
-          sizeBytes: file.size,
-          needsCompression: false,
-          readError: 'Formato inválido (solo se permiten archivos .pdf).',
-          initialBucket: 'review',
-          issueReason: 'No es un archivo PDF',
-          selectedEquipmentId: '',
-          omitted: true,
-        });
-        continue;
-      }
-
-      if (file.size <= 0) {
-        nextEntries.push({
-          rowId,
-          file: null,
-          fileName: cleanName,
-          sizeBytes: 0,
-          needsCompression: false,
-          readError: 'El archivo PDF está vacío (0 bytes).',
-          initialBucket: 'review',
-          issueReason: 'Archivo vacío',
-          selectedEquipmentId: '',
-          omitted: true,
-        });
-        continue;
-      }
-
-      const needsCompression = estimateRequiresCompression(file.size);
-      const match = findBestEquipmentMatchForFilename(
-        cleanName,
-        indexedEquipment
+      setEntries((prev) => [...prev, ...nextEntries]);
+      setMatchedPage(1);
+      setReviewPage(1);
+    } catch (err) {
+      setSaveError(
+        extractDetailedErrorMessage(
+          err,
+          'Error al leer o emparejar los archivos PDF seleccionados.'
+        )
       );
-
-      if (match.equipmentId && !usedTargets.has(match.equipmentId)) {
-        usedTargets.add(match.equipmentId);
-        nextEntries.push({
-          rowId,
-          file,
-          fileName: cleanName,
-          sizeBytes: file.size,
-          needsCompression,
-          matchedBy: match.matchedBy,
-          initialBucket: 'matched',
-          selectedEquipmentId: match.equipmentId,
-          omitted: false,
-          processStatus: 'pending',
-        });
-      } else if (match.equipmentId && usedTargets.has(match.equipmentId)) {
-        const dupEq = equipmentById.get(match.equipmentId);
-        nextEntries.push({
-          rowId,
-          file,
-          fileName: cleanName,
-          sizeBytes: file.size,
-          needsCompression,
-          initialBucket: 'review',
-          issueReason: `Duplicado: otro PDF ya emparejó con ${
-            dupEq?.serie || dupEq?.codigoSical || 'este equipo'
-          }`,
-          selectedEquipmentId: '',
-          omitted: false,
-          processStatus: 'pending',
-        });
-      } else {
-        nextEntries.push({
-          rowId,
-          file,
-          fileName: cleanName,
-          sizeBytes: file.size,
-          needsCompression,
-          initialBucket: 'review',
-          issueReason: match.reason || 'Sin coincidencia encontrada',
-          selectedEquipmentId: '',
-          omitted: false,
-          processStatus: 'pending',
-        });
-      }
+    } finally {
+      setLoadingFiles(false);
     }
-
-    setEntries((prev) => [...prev, ...nextEntries]);
-    setMatchedPage(1);
-    setReviewPage(1);
-    setLoadingFiles(false);
   };
 
   const updateEntryEquipment = (rowId: string, equipmentId: string) => {
@@ -493,11 +507,6 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
     [entries, equipmentById]
   );
 
-  const autoCompressCount = useMemo(
-    () => readyToSaveRows.filter((e) => e.needsCompression).length,
-    [readyToSaveRows]
-  );
-
   const matchedTotalPages = Math.max(
     1,
     Math.ceil(matchedRows.length / MATCHED_PAGE_SIZE)
@@ -536,12 +545,11 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
       compressedCount: 0,
       oversizedCount: 0,
       failedCount: 0,
-      activeLabel: 'Iniciando cola de procesamiento por lotes...',
+      activeLabel: 'Iniciando subida por lotes a Supabase Storage...',
     });
 
     let processed = 0;
     let savedCount = 0;
-    let compressedCount = 0;
     let quotaExceeded = false;
     const oversizedFiles: OversizedReportItem[] = [];
     const failedFiles: FailedReportItem[] = [];
@@ -550,128 +558,109 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
       { status: 'saved' | 'oversized' | 'failed'; note: string }
     >();
 
-    // Mutable snapshot per equipmentId so multiple PDFs for the same equipment merge cleanly
-    const workingEquipment = new Map<string, EquipmentItem>();
-    items.forEach((eq) => workingEquipment.set(eq.id, eq));
+    try {
+      // Mutable snapshot per equipmentId so multiple PDFs for the same equipment merge cleanly
+      const workingEquipment = new Map<string, EquipmentItem>();
+      items.forEach((eq) => workingEquipment.set(eq.id, eq));
 
-    type BatchPrepResult =
-      | {
-          kind: 'uploaded';
-          row: PdfMatchEntry;
-          savedCert: EquipmentCertificate;
-          wasCompressed: boolean;
-          originalBytes: number;
-          finalBytes: number;
-        }
-      | {
-          kind: 'oversized';
-          row: PdfMatchEntry;
-          oversizedItem: OversizedReportItem;
-        }
-      | {
-          kind: 'failed';
-          row: PdfMatchEntry;
-          message: string;
-        };
-
-    for (let start = 0; start < total; start += BATCH_SIZE) {
-      if (quotaExceeded) break;
-      const currentBatch = Math.floor(start / BATCH_SIZE) + 1;
-      const batch = readyToSaveRows.slice(start, start + BATCH_SIZE);
-
-      setSaveProgress((prev) => ({
-        ...prev,
-        currentBatch,
-        activeLabel: `Procesando lote ${currentBatch} de ${totalBatches}...`,
-      }));
-
-      // Step 1: Compress (if > 900 KB Base64) and upload certificate payloads in parallel within the batch of 5
-      const batchResults: BatchPrepResult[] = await Promise.all(
-        batch.map(async (row): Promise<BatchPrepResult> => {
-          if (!row.file || !workingEquipment.has(row.selectedEquipmentId)) {
-            processed++;
-            failedFiles.push({
-              fileName: row.fileName,
-              message: 'Equipo o archivo no disponible.',
-            });
-            rowOutcomeMap.set(row.rowId, {
-              status: 'failed',
-              note: 'Equipo o archivo no disponible',
-            });
-            setSaveProgress((prev) => ({
-              ...prev,
-              processed,
-              failedCount: failedFiles.length,
-              activeLabel: row.fileName,
-            }));
-            return {
-              kind: 'failed',
-              row,
-              message: 'Equipo o archivo no disponible.',
-            };
+      type BatchPrepResult =
+        | {
+            kind: 'uploaded';
+            row: PdfMatchEntry;
+            savedCert: EquipmentCertificate;
           }
+        | {
+            kind: 'failed';
+            row: PdfMatchEntry;
+            message: string;
+          };
 
-          try {
-            const prepared = await preparePdfForFirestoreUpload(row.file);
+      for (let start = 0; start < total; start += BATCH_SIZE) {
+        if (quotaExceeded) break;
+        const currentBatch = Math.floor(start / BATCH_SIZE) + 1;
+        const batch = readyToSaveRows.slice(start, start + BATCH_SIZE);
 
-            if (prepared.status === 'oversized') {
-              const oversizedItem: OversizedReportItem = {
-                fileName: prepared.fileName,
-                originalBytes: prepared.originalBytes,
-                attemptedBytes: prepared.attemptedBytes,
-                attemptedBase64Bytes: prepared.attemptedBase64Bytes,
-                reason: prepared.reason,
-              };
-              oversizedFiles.push(oversizedItem);
+        setSaveProgress((prev) => ({
+          ...prev,
+          currentBatch,
+          activeLabel: `Subiendo lote ${currentBatch} de ${totalBatches} a Supabase Storage...`,
+        }));
+
+        // Step 1: Upload PDF files in parallel within the batch of 5 to Supabase Storage
+        const batchResults: BatchPrepResult[] = await Promise.all(
+          batch.map(async (row): Promise<BatchPrepResult> => {
+            if (!row.file || !workingEquipment.has(row.selectedEquipmentId)) {
+              const message = 'Equipo o archivo no disponible.';
+              processed++;
+              failedFiles.push({
+                fileName: row.fileName,
+                message,
+              });
               rowOutcomeMap.set(row.rowId, {
-                status: 'oversized',
-                note: `Supera 1 MB (${formatBytes(
-                  prepared.attemptedBase64Bytes
-                )} en Base64)`,
+                status: 'failed',
+                note: message,
+              });
+              setSaveProgress((prev) => ({
+                ...prev,
+                processed,
+                failedCount: failedFiles.length,
+                activeLabel: row.fileName,
+              }));
+              return {
+                kind: 'failed',
+                row,
+                message,
+              };
+            }
+
+            try {
+              const savedCert = await uploadPdfToSupabaseStorage({
+                equipmentId: row.selectedEquipmentId,
+                file: row.file,
+                calibrationDate,
+                uploadedBy: currentUserName || currentUserEmail,
+              });
+
+              return {
+                kind: 'uploaded',
+                row,
+                savedCert,
+              };
+            } catch (err) {
+              const message = extractDetailedErrorMessage(
+                err,
+                'Error inesperado al subir el PDF a Supabase Storage.'
+              );
+              failedFiles.push({ fileName: row.fileName, message });
+              rowOutcomeMap.set(row.rowId, {
+                status: 'failed',
+                note: message,
               });
               processed++;
               setSaveProgress((prev) => ({
                 ...prev,
                 processed,
-                oversizedCount: oversizedFiles.length,
-                activeLabel: `${row.fileName} (> 1 MB)`,
+                failedCount: failedFiles.length,
+                activeLabel: row.fileName,
               }));
-              return { kind: 'oversized', row, oversizedItem };
+              return { kind: 'failed', row, message };
             }
+          })
+        );
 
-            const savedCert = await saveCertificateBase64ToFirestore({
-              equipmentId: row.selectedEquipmentId,
-              fileName: prepared.fileName,
-              base64Data: prepared.base64Data,
-              sizeBytes: prepared.sizeBytes,
-              calibrationDate,
-              uploadedBy: currentUserName || currentUserEmail,
-              allowedEmails,
-              uid: currentUserUid,
+        // Step 2: Sequentially save ONLY the public Supabase URL & calibration metadata in Firestore
+        for (const result of batchResults) {
+          if (result.kind !== 'uploaded') continue;
+
+          const { row, savedCert } = result;
+          const currentEq = workingEquipment.get(row.selectedEquipmentId);
+          if (!currentEq) {
+            await deletePdfFromSupabaseStorage(savedCert).catch(() => {});
+            const message = 'Equipo destino no encontrado al actualizar.';
+            failedFiles.push({
+              fileName: row.fileName,
+              message,
             });
-
-            if (prepared.wasCompressed) {
-              compressedCount++;
-            }
-
-            return {
-              kind: 'uploaded',
-              row,
-              savedCert,
-              wasCompressed: prepared.wasCompressed,
-              originalBytes: prepared.originalBytes,
-              finalBytes: prepared.sizeBytes,
-            };
-          } catch (err) {
-            if (isQuotaExceededError(err)) {
-              quotaExceeded = true;
-            }
-            const message = isQuotaExceededError(err)
-              ? 'Límite diario de escritura de Firestore alcanzado (cuota diaria gratuita).'
-              : err instanceof Error
-                ? err.message
-                : 'Error inesperado al procesar o subir el PDF.';
-            failedFiles.push({ fileName: row.fileName, message });
             rowOutcomeMap.set(row.rowId, {
               status: 'failed',
               note: message,
@@ -681,190 +670,174 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
               ...prev,
               processed,
               failedCount: failedFiles.length,
+            }));
+            continue;
+          }
+
+          try {
+            const existingHistory: EquipmentCertificate[] = Array.isArray(
+              currentEq.certificadosHistorial
+            )
+              ? currentEq.certificadosHistorial
+              : [];
+
+            const nextHistory = [
+              savedCert,
+              ...existingHistory.filter((c) => c.id !== savedCert.id),
+            ].slice(0, 50);
+
+            let nextFechaCal = currentEq.fechaCalibracion;
+            let nextVenc = currentEq.vencimientoCalibracion;
+            let nextEstado = currentEq.estadoActual;
+            let nextEstado2 = currentEq.estadoActual2;
+
+            if (updateCalStatus && calibrationDate) {
+              nextFechaCal = calibrationDate;
+              if (currentEq.frecuenciaCalibracion !== 'NO APLICA') {
+                nextVenc = computeExpirationDate(
+                  calibrationDate,
+                  currentEq.frecuenciaCalibracion
+                );
+                nextEstado = inferEstadoFromVencimiento(nextVenc);
+                nextEstado2 = inferEstado2(nextEstado, currentEq.ubicacionActual);
+              }
+            }
+
+            const updatedEq: EquipmentItem = {
+              ...currentEq,
+              fechaCalibracion: nextFechaCal,
+              vencimientoCalibracion: nextVenc,
+              estadoActual: nextEstado,
+              estadoActual2: nextEstado2,
+              certificadoPdfUrl: savedCert.url,
+              certificadoPdfNombre: savedCert.fileName,
+              certificadoPdfFecha: savedCert.calibrationDate,
+              certificadosHistorial: nextHistory,
+            };
+
+            await saveEquipmentToFirestore(
+              updatedEq,
+              false,
+              allowedEmails,
+              currentUserUid
+            );
+            workingEquipment.set(updatedEq.id, updatedEq);
+
+            savedCount++;
+            rowOutcomeMap.set(row.rowId, {
+              status: 'saved',
+              note: 'Subido a Supabase · URL guardada',
+            });
+
+            try {
+              await logEquipmentAuditEvent({
+                actorUid: currentUserUid,
+                actorEmail: currentUserEmail,
+                actorName: currentUserName || currentUserEmail,
+                action: 'CALIBRACION',
+                equipmentId: updatedEq.id,
+                codigoSical: updatedEq.codigoSical,
+                equipmentDescription: updatedEq.descripcion,
+                equipmentSerie: updatedEq.serie,
+                custodianName: updatedEq.nombreApellido,
+                custodianDni: updatedEq.dni,
+                details: `Carga masiva PDF (Supabase Storage): certificado "${row.fileName}" adjuntado (${formatBytes(
+                  row.sizeBytes
+                )}) · Fecha cal.: ${calibrationDate || '—'}${
+                  updateCalStatus && nextVenc
+                    ? `, Nuevo venc.: ${nextVenc}, Estado: ${nextEstado}`
+                    : ''
+                }`,
+                allowedEmails,
+              });
+            } catch (auditErr) {
+              if (isQuotaExceededError(auditErr)) {
+                quotaExceeded = true;
+              }
+            }
+          } catch (err) {
+            await deletePdfFromSupabaseStorage(savedCert).catch(() => {});
+            if (isQuotaExceededError(err)) {
+              quotaExceeded = true;
+            }
+            const message = isQuotaExceededError(err)
+              ? 'Límite diario de escritura de Firestore alcanzado (cuota diaria gratuita).'
+              : extractDetailedErrorMessage(
+                  err,
+                  'Error al guardar la URL del certificado en Firestore.'
+                );
+            failedFiles.push({ fileName: row.fileName, message });
+            rowOutcomeMap.set(row.rowId, {
+              status: 'failed',
+              note: message,
+            });
+          } finally {
+            processed++;
+            setSaveProgress((prev) => ({
+              ...prev,
+              processed,
+              savedCount,
+              compressedCount: 0,
+              failedCount: failedFiles.length,
               activeLabel: row.fileName,
             }));
-            return { kind: 'failed', row, message };
           }
+          if (quotaExceeded) break;
+        }
+
+        if (quotaExceeded) break;
+
+        // Brief yield between batches so UI stays responsive
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      setEntries((prev) =>
+        prev.map((ent) => {
+          const outcome = rowOutcomeMap.get(ent.rowId);
+          if (!outcome) return ent;
+          return {
+            ...ent,
+            processStatus: outcome.status,
+            processNote: outcome.note,
+          };
         })
       );
 
-      // Step 2: Sequentially commit equipment metadata & audit logs for succeeded items in this batch
-      for (const result of batchResults) {
-        if (result.kind !== 'uploaded') continue;
-
-        const { row, savedCert, wasCompressed, originalBytes, finalBytes } =
-          result;
-        const currentEq = workingEquipment.get(row.selectedEquipmentId);
-        if (!currentEq) {
-          failedFiles.push({
-            fileName: row.fileName,
-            message: 'Equipo destino no encontrado al actualizar.',
-          });
-          rowOutcomeMap.set(row.rowId, {
-            status: 'failed',
-            note: 'Equipo destino no encontrado',
-          });
-          processed++;
-          setSaveProgress((prev) => ({
-            ...prev,
-            processed,
-            failedCount: failedFiles.length,
-          }));
-          continue;
-        }
-
-        try {
-          const existingHistory: EquipmentCertificate[] = Array.isArray(
-            currentEq.certificadosHistorial
-          )
-            ? currentEq.certificadosHistorial
-            : [];
-
-          const nextHistory = [
-            savedCert,
-            ...existingHistory.filter((c) => c.id !== savedCert.id),
-          ].slice(0, 50);
-
-          let nextFechaCal = currentEq.fechaCalibracion;
-          let nextVenc = currentEq.vencimientoCalibracion;
-          let nextEstado = currentEq.estadoActual;
-          let nextEstado2 = currentEq.estadoActual2;
-
-          if (updateCalStatus && calibrationDate) {
-            nextFechaCal = calibrationDate;
-            if (currentEq.frecuenciaCalibracion !== 'NO APLICA') {
-              nextVenc = computeExpirationDate(
-                calibrationDate,
-                currentEq.frecuenciaCalibracion
-              );
-              nextEstado = inferEstadoFromVencimiento(nextVenc);
-              nextEstado2 = inferEstado2(nextEstado, currentEq.ubicacionActual);
-            }
-          }
-
-          const updatedEq: EquipmentItem = {
-            ...currentEq,
-            fechaCalibracion: nextFechaCal,
-            vencimientoCalibracion: nextVenc,
-            estadoActual: nextEstado,
-            estadoActual2: nextEstado2,
-            certificadoPdfUrl: savedCert.url,
-            certificadoPdfNombre: savedCert.fileName,
-            certificadoPdfFecha: savedCert.calibrationDate,
-            certificadosHistorial: nextHistory,
-          };
-
-          await saveEquipmentToFirestore(
-            updatedEq,
-            false,
-            allowedEmails,
-            currentUserUid
-          );
-          workingEquipment.set(updatedEq.id, updatedEq);
-
-          await logEquipmentAuditEvent({
-            actorUid: currentUserUid,
-            actorEmail: currentUserEmail,
-            actorName: currentUserName || currentUserEmail,
-            action: 'CALIBRACION',
-            equipmentId: updatedEq.id,
-            codigoSical: updatedEq.codigoSical,
-            equipmentDescription: updatedEq.descripcion,
-            equipmentSerie: updatedEq.serie,
-            custodianName: updatedEq.nombreApellido,
-            custodianDni: updatedEq.dni,
-            details: `Carga masiva PDF: certificado "${row.fileName}" adjuntado${
-              wasCompressed
-                ? ` (optimizado automáticamente de ${formatBytes(
-                    originalBytes
-                  )} a ${formatBytes(finalBytes)})`
-                : ''
-            } · Fecha cal.: ${calibrationDate || '—'}${
-              updateCalStatus && nextVenc
-                ? `, Nuevo venc.: ${nextVenc}, Estado: ${nextEstado}`
-                : ''
-            }`,
-            allowedEmails,
-          });
-
-          savedCount++;
-          rowOutcomeMap.set(row.rowId, {
-            status: 'saved',
-            note: wasCompressed
-              ? `Guardado (optimizado: ${formatBytes(
-                  originalBytes
-                )} → ${formatBytes(finalBytes)})`
-              : 'Guardado en Firestore',
-          });
-        } catch (err) {
-          if (isQuotaExceededError(err)) {
-            quotaExceeded = true;
-          }
-          const message = isQuotaExceededError(err)
-            ? 'Límite diario de escritura de Firestore alcanzado (cuota diaria gratuita).'
-            : err instanceof Error
-              ? err.message
-              : 'Error al actualizar el equipo en Firestore.';
-          failedFiles.push({ fileName: row.fileName, message });
-          rowOutcomeMap.set(row.rowId, {
-            status: 'failed',
-            note: message,
-          });
-        } finally {
-          processed++;
-          setSaveProgress((prev) => ({
-            ...prev,
-            processed,
-            savedCount,
-            compressedCount,
-            failedCount: failedFiles.length,
-            activeLabel: row.fileName,
-          }));
-        }
-        if (quotaExceeded) break;
+      if (quotaExceeded) {
+        setSaveError(
+          'Se alcanzó el límite diario gratuito de escritura en Firestore (Free daily write units per project). El proceso se detuvo automáticamente para evitar bloqueos; la cuota se restablece a la medianoche (hora del Pacífico).'
+        );
+      } else if (failedFiles.length > 0) {
+        const firstMsg = failedFiles[0]?.message || 'Error desconocido';
+        setSaveError(
+          failedFiles.length === 1
+            ? `Error al subir "${failedFiles[0].fileName}": ${firstMsg}`
+            : `${failedFiles.length} archivo(s) fallaron. Primer error (${failedFiles[0].fileName}): ${firstMsg}`
+        );
       }
 
-      if (quotaExceeded) break;
-
-      // Brief yield between batches so UI stays responsive over 300+ files
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-
-    setEntries((prev) =>
-      prev.map((ent) => {
-        const outcome = rowOutcomeMap.get(ent.rowId);
-        if (!outcome) return ent;
-        return {
-          ...ent,
-          processStatus: outcome.status,
-          processNote: outcome.note,
-        };
-      })
-    );
-
-    if (quotaExceeded) {
+      setSaveResult({
+        savedCount,
+        compressedCount: 0,
+        oversizedFiles,
+        failedFiles,
+      });
+      onCompleted?.({
+        savedCount,
+        failedCount: failedFiles.length,
+        oversizedCount: oversizedFiles.length,
+        compressedCount: 0,
+      });
+    } catch (err) {
       setSaveError(
-        'Se alcanzó el límite diario gratuito de escritura en Firestore (Free daily write units per project). El proceso se detuvo automáticamente para evitar bloqueos; la cuota se restablece a la medianoche (hora del Pacífico). Detalles de base de datos: https://console.firebase.google.com/project/sepcon-equipos/firestore/databases/ai-studio-controldeequipos-dbc556f0-bf60-4af9-ae06-032723540be4/data?openUpgradeDialog=true'
+        extractDetailedErrorMessage(
+          err,
+          'Error inesperado al procesar la carga masiva de certificados PDF.'
+        )
       );
-    } else if (failedFiles.length > 0) {
-      setSaveError(
-        `${failedFiles.length} archivo(s) presentaron error de lectura o red. Los demás certificados se procesaron normalmente.`
-      );
+    } finally {
+      setSaving(false);
     }
-
-    setSaving(false);
-    setSaveResult({
-      savedCount,
-      compressedCount,
-      oversizedFiles,
-      failedFiles,
-    });
-    onCompleted?.({
-      savedCount,
-      failedCount: failedFiles.length,
-      oversizedCount: oversizedFiles.length,
-      compressedCount,
-    });
   };
 
   const handleCopyOversizedList = async () => {
@@ -942,9 +915,10 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
                 Carga Masiva de Certificados PDF
               </h3>
               <p className="text-xs text-slate-400">
-                Selecciona cientos de PDFs sin límite de cantidad: empareja por
-                N° de Serie o SICAL, optimiza archivos &gt; 900 KB y guarda en
-                lotes de 5 en 5.
+                Selecciona múltiples PDFs: empareja por N° de Serie o SICAL,
+                sube a Supabase Storage (bucket{' '}
+                <code className="text-[#38bdf8]">certificados-equipos</code>) y
+                guarda únicamente la URL pública en Firestore en lotes de 5.
               </p>
             </div>
           </div>
@@ -1061,16 +1035,8 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
 
               <div className="flex flex-wrap items-center gap-3 text-[11px]">
                 <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-medium">
-                  Guardados: {saveProgress.savedCount}
+                  Subidos y guardados: {saveProgress.savedCount}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 font-medium">
-                  Optimizados auto.: {saveProgress.compressedCount}
-                </span>
-                {saveProgress.oversizedCount > 0 && (
-                  <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300 font-medium">
-                    Superan 1 MB: {saveProgress.oversizedCount}
-                  </span>
-                )}
                 {saveProgress.failedCount > 0 && (
                   <span className="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/35 text-red-300 font-medium">
                     Con error: {saveProgress.failedCount}
@@ -1102,21 +1068,16 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
                 <div className="space-y-1">
                   <p className="font-semibold text-sm">
                     Proceso completado: {saveResult.savedCount} certificado(s)
-                    guardado(s) en Firestore
-                    {saveResult.compressedCount > 0
-                      ? ` (${saveResult.compressedCount} optimizados automáticamente)`
-                      : ''}
-                    {saveResult.oversizedFiles.length > 0
-                      ? ` · ${saveResult.oversizedFiles.length} superan 1 MB`
-                      : ''}
+                    subido(s) a Supabase Storage y enlazado(s) en Firestore
                     {saveResult.failedFiles.length > 0
                       ? ` · ${saveResult.failedFiles.length} con error`
                       : ''}
                     .
                   </p>
                   <p className="text-slate-300">
-                    Cada certificado válido fue adjuntado al equipo
-                    correspondiente y registrado en el Historial de Movimientos.
+                    Cada certificado válido quedó almacenado en Supabase Storage
+                    y su URL pública quedó registrada en Firestore y en el
+                    Historial de Movimientos.
                   </p>
                 </div>
               </div>
@@ -1199,7 +1160,7 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
             </div>
           )}
 
-          {saveError && !saveResult && (
+          {saveError && (
             <div className="p-3 rounded-lg bg-red-950/60 border border-red-500/45 text-xs text-red-200 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
               <span>{saveError}</span>
@@ -1213,13 +1174,13 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
                 Aún no has seleccionado certificados PDF
               </p>
               <p className="text-xs text-slate-400 max-w-xl mx-auto leading-relaxed">
-                Puedes seleccionar cientos de archivos PDF a la vez (por ejemplo{' '}
+                Puedes seleccionar múltiples archivos PDF a la vez (por ejemplo{' '}
                 <code className="text-[#38bdf8]">
                   MEDIDOR DE PELICULA HUMEDA NS SERP05.pdf
                 </code>{' '}
                 o <code className="text-[#38bdf8]">CERT_8080-000-0100.pdf</code>
-                ). Si algún archivo supera los 900 KB en Base64, el sistema lo
-                optimizará automáticamente antes de guardarlo en Firestore.
+                ). Los archivos (hasta 50 MB) se suben a Supabase Storage y en
+                Firestore se guarda únicamente su URL pública.
               </p>
             </div>
           ) : (
@@ -1233,12 +1194,6 @@ export const BulkPdfUploadModal: React.FC<BulkPdfUploadModalProps> = ({
                   <span className="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 font-semibold">
                     Sin coincidencia / Duplicados: {reviewRows.length}
                   </span>
-                  {autoCompressCount > 0 && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 font-semibold">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {autoCompressCount} se optimizarán (&gt; 900 KB)
-                    </span>
-                  )}
                   <button
                     type="button"
                     disabled={saving}
