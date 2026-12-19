@@ -1,1 +1,1 @@
-equipos sepcon
+equipos sepcon.
