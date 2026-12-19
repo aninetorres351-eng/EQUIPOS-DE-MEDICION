@@ -1182,6 +1182,75 @@ export async function deleteEquipmentFromFirestore(
   }
 }
 
+export async function deleteMultipleEquipmentFromFirestore(
+  targets: Array<{ id: string; legacyCertIds?: string[] }>
+): Promise<number> {
+  const path = `workspaces/${WORKSPACE_ID}/equipment`;
+  if (targets.length === 0) return 0;
+
+  const seenIds = new Set<string>();
+  const uniqueTargets: Array<{ safeId: string; legacyCertIds: string[] }> = [];
+  for (const target of targets) {
+    const safeId = sanitizeDocId(target.id, 'eq');
+    if (seenIds.has(safeId)) continue;
+    seenIds.add(safeId);
+    uniqueTargets.push({
+      safeId,
+      legacyCertIds: (target.legacyCertIds || []).filter(Boolean),
+    });
+  }
+
+  if (uniqueTargets.length === 0) return 0;
+
+  const equipmentDeleteOps = uniqueTargets.map(({ safeId }) => {
+    const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+    return (batch: ReturnType<typeof writeBatch>) => batch.delete(ref);
+  });
+
+  await commitInChunks(equipmentDeleteOps, path, OperationType.DELETE);
+
+  // Best-effort cleanup only for legacy Firestore-stored certificate subcollections/chunks
+  const legacyCleanupOps: Array<(batch: ReturnType<typeof writeBatch>) => void> =
+    [];
+  for (const { safeId, legacyCertIds } of uniqueTargets) {
+    for (const certId of legacyCertIds) {
+      const safeCertId = sanitizeDocId(certId, 'cert');
+      for (const part of ['part-1', 'part-2', 'part-3']) {
+        const chunkRef = doc(
+          db,
+          'workspaces',
+          WORKSPACE_ID,
+          'equipment',
+          safeId,
+          'certificates',
+          safeCertId,
+          'chunks',
+          part
+        );
+        legacyCleanupOps.push((batch) => batch.delete(chunkRef));
+      }
+      const certRef = doc(
+        db,
+        'workspaces',
+        WORKSPACE_ID,
+        'equipment',
+        safeId,
+        'certificates',
+        safeCertId
+      );
+      legacyCleanupOps.push((batch) => batch.delete(certRef));
+    }
+  }
+
+  if (legacyCleanupOps.length > 0) {
+    await commitInChunks(legacyCleanupOps, path, OperationType.DELETE).catch(
+      () => {}
+    );
+  }
+
+  return uniqueTargets.length;
+}
+
 export async function savePersonnelToFirestore(
   person: PersonnelMember,
   isNew: boolean,

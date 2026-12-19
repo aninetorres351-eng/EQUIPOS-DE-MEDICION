@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Trash2,
   UserCheck,
 } from 'lucide-react';
 import {
@@ -34,6 +35,7 @@ interface EquipmentTableProps {
   items: EquipmentItem[];
   totalCount?: number;
   canEdit?: boolean;
+  isAdmin?: boolean;
   locationOptions: string[];
   filters: FilterState;
   onFiltersChange: (next: FilterState) => void;
@@ -44,6 +46,7 @@ interface EquipmentTableProps {
   onOpenImport?: () => void;
   onOpenBulkPdf?: () => void;
   onOpenExport?: () => void;
+  onDeleteSelected?: (selectedItems: EquipmentItem[]) => Promise<boolean>;
   onRequestAssign: (item: EquipmentItem) => void;
   onReturnToWarehouse: (item: EquipmentItem) => void;
   onPreviewPdf: (item: EquipmentItem) => void;
@@ -343,6 +346,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   items,
   totalCount,
   canEdit = true,
+  isAdmin = false,
   locationOptions,
   filters,
   onFiltersChange,
@@ -353,6 +357,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   onOpenImport,
   onOpenBulkPdf,
   onOpenExport,
+  onDeleteSelected,
   onRequestAssign,
   onReturnToWarehouse,
   onPreviewPdf,
@@ -363,6 +368,95 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [showColumnMenu, setShowColumnMenu] = useState(false);
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const masterCheckboxRef = useRef<HTMLInputElement | null>(null);
+
+  const visibleSelectedItems = useMemo(() => {
+    if (!isAdmin) return [];
+    return items.filter((item) => selectedIds.has(item.id));
+  }, [isAdmin, items, selectedIds]);
+
+  const selectedCount = visibleSelectedItems.length;
+  const allVisibleSelected = items.length > 0 && selectedCount === items.length;
+  const someVisibleSelected = selectedCount > 0 && selectedCount < items.length;
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setSelectedIds((prev) => (prev.size > 0 ? new Set() : prev));
+      return;
+    }
+    const visibleIdSet = new Set(items.map((item) => item.id));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (visibleIdSet.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [isAdmin, items]);
+
+  useEffect(() => {
+    if (masterCheckboxRef.current) {
+      masterCheckboxRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
+
+  const toggleSelectAllVisible = () => {
+    if (!isAdmin) return;
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(items.map((item) => item.id)));
+    }
+  };
+
+  const toggleSelectItem = (id: string) => {
+    if (!isAdmin) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleDeleteSelectedClick = async () => {
+    if (
+      !isAdmin ||
+      !onDeleteSelected ||
+      visibleSelectedItems.length === 0 ||
+      bulkDeleting
+    ) {
+      return;
+    }
+    setBulkDeleting(true);
+    try {
+      const deleted = await onDeleteSelected(visibleSelectedItems);
+      if (deleted) {
+        setSelectedIds(new Set());
+      }
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const getStickyLeftClass = (colId: string): string => {
+    if (colId === 'indice') return isAdmin ? 'left-[44px]' : 'left-0';
+    if (colId === 'codigoSical') return isAdmin ? 'left-[100px]' : 'left-[56px]';
+    if (colId === 'descripcion')
+      return isAdmin ? 'md:left-[232px]' : 'md:left-[188px]';
+    return '';
+  };
 
   const uniqueValues = useMemo(() => {
     const marcas = Array.from(
@@ -961,8 +1055,19 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             )}
           </div>
 
-          {/* Bulk PDF + Export + Column Visibility Toggle */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Bulk Delete + Bulk PDF + Export + Column Visibility Toggle */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isAdmin && selectedCount > 0 && onDeleteSelected && (
+              <button
+                type="button"
+                disabled={bulkDeleting}
+                onClick={() => void handleDeleteSelectedClick()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold bg-red-600 border border-red-400/50 rounded-lg text-white hover:bg-red-500 active:bg-red-700 disabled:opacity-60 shadow-sm shadow-red-950/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>Eliminar seleccionados ({selectedCount})</span>
+              </button>
+            )}
             {onOpenBulkPdf && (
               <button
                 type="button"
@@ -1219,6 +1324,31 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           <table className="w-max min-w-full border-collapse text-left text-[13px]">
             <thead>
               <tr className="bg-[#0f172a] border-b border-[#334155]">
+                {isAdmin && (
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] px-2.5 py-3 text-center bg-[#0f172a] border-r border-[#334155]"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      ref={masterCheckboxRef}
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
+                      aria-label={
+                        allVisibleSelected
+                          ? 'Deseleccionar todos los equipos visibles'
+                          : 'Seleccionar todos los equipos visibles'
+                      }
+                      title={
+                        allVisibleSelected
+                          ? 'Deseleccionar todos los equipos visibles'
+                          : 'Seleccionar todos los equipos visibles'
+                      }
+                      className="w-4 h-4 rounded border-slate-500 bg-[#0b1120] text-[#38bdf8] accent-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/40 cursor-pointer align-middle"
+                    />
+                  </th>
+                )}
                 {visibleColumns.map((col) => {
                   const alignCls =
                     col.align === 'right'
@@ -1227,7 +1357,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                         ? 'text-center justify-center'
                         : 'text-left justify-start';
                   const stickyCls = col.sticky
-                    ? `${col.id === 'descripcion' ? 'md:sticky md:z-10 md:bg-[#0f172a] md:border-r md:border-[#334155]' : 'sticky z-10 bg-[#0f172a] border-r border-[#334155]'} ${col.stickyLeft}`
+                    ? `${col.id === 'descripcion' ? 'md:sticky md:z-10 md:bg-[#0f172a] md:border-r md:border-[#334155]' : 'sticky z-10 bg-[#0f172a] border-r border-[#334155]'} ${getStickyLeftClass(col.id)}`
                     : '';
                   return (
                     <th
@@ -1249,39 +1379,71 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#334155]/60">
-              {items.map((item) => (
-                <tr
-                  key={item.id}
-                  onClick={() => onSelectItem(item)}
-                  className="group hover:bg-[#26354d]/65 cursor-pointer transition-colors"
-                >
-                  {visibleColumns.map((col) => {
-                    const alignCls =
-                      col.align === 'right'
-                        ? 'text-right'
-                        : col.align === 'center'
-                          ? 'text-center'
-                          : 'text-left';
-                    const stickyCls = col.sticky
-                      ? `${col.id === 'descripcion' ? 'md:sticky md:z-10 md:bg-[#1e293b] md:group-hover:bg-[#26354d] md:border-r md:border-[#334155]' : 'sticky z-10 bg-[#1e293b] group-hover:bg-[#26354d] border-r border-[#334155]'} ${col.stickyLeft}`
-                      : '';
-                    const isStatusCell =
-                      col.id === 'estadoActual' ||
-                      col.id === 'estadoActual2' ||
-                      col.id === 'disponibilidad';
-                    return (
+              {items.map((item) => {
+                const isSelected = isAdmin && selectedIds.has(item.id);
+                return (
+                  <tr
+                    key={item.id}
+                    onClick={() => onSelectItem(item)}
+                    className={`group cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-[#38bdf8]/[0.09] hover:bg-[#38bdf8]/[0.14]'
+                        : 'hover:bg-[#26354d]/65'
+                    }`}
+                  >
+                    {isAdmin && (
                       <td
-                        key={col.id}
-                        className={`${
-                          isStatusCell ? 'px-2 py-1.5' : 'px-2.5 py-2'
-                        } whitespace-nowrap border-r border-[#334155]/45 last:border-r-0 ${alignCls} ${stickyCls}`}
+                        className={`sticky left-0 z-10 w-[44px] min-w-[44px] max-w-[44px] px-2.5 py-2 text-center border-r border-[#334155] ${
+                          isSelected
+                            ? 'bg-[#21334d] group-hover:bg-[#253a57]'
+                            : 'bg-[#1e293b] group-hover:bg-[#26354d]'
+                        }`}
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {renderCellContent(item, col.id)}
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectItem(item.id)}
+                          aria-label={`Seleccionar equipo ${item.codigoSical || item.descripcion || item.id}`}
+                          className="w-4 h-4 rounded border-slate-500 bg-[#0b1120] text-[#38bdf8] accent-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/40 cursor-pointer align-middle"
+                        />
                       </td>
-                    );
-                  })}
-                </tr>
-              ))}
+                    )}
+                    {visibleColumns.map((col) => {
+                      const alignCls =
+                        col.align === 'right'
+                          ? 'text-right'
+                          : col.align === 'center'
+                            ? 'text-center'
+                            : 'text-left';
+                      const stickyBgCls = isSelected
+                        ? col.id === 'descripcion'
+                          ? 'md:bg-[#21334d] md:group-hover:bg-[#253a57]'
+                          : 'bg-[#21334d] group-hover:bg-[#253a57]'
+                        : col.id === 'descripcion'
+                          ? 'md:bg-[#1e293b] md:group-hover:bg-[#26354d]'
+                          : 'bg-[#1e293b] group-hover:bg-[#26354d]';
+                      const stickyCls = col.sticky
+                        ? `${col.id === 'descripcion' ? `md:sticky md:z-10 ${stickyBgCls} md:border-r md:border-[#334155]` : `sticky z-10 ${stickyBgCls} border-r border-[#334155]`} ${getStickyLeftClass(col.id)}`
+                        : '';
+                      const isStatusCell =
+                        col.id === 'estadoActual' ||
+                        col.id === 'estadoActual2' ||
+                        col.id === 'disponibilidad';
+                      return (
+                        <td
+                          key={col.id}
+                          className={`${
+                            isStatusCell ? 'px-2 py-1.5' : 'px-2.5 py-2'
+                          } whitespace-nowrap border-r border-[#334155]/45 last:border-r-0 ${alignCls} ${stickyCls}`}
+                        >
+                          {renderCellContent(item, col.id)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -29,6 +29,8 @@ export interface ConfirmDialogRequest {
   title: string;
   detail: string;
   meta: ToastMetaItem[];
+  confirmLabel?: string;
+  submittingLabel?: string;
   onConfirm: () => Promise<boolean>;
   onCancel: () => void;
 }
@@ -143,7 +145,11 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
 
     openedAtRef.current = performance.now();
     const focusTimer = window.setTimeout(() => {
-      acceptButtonRef.current?.focus();
+      if (request.variant === 'danger') {
+        cancelButtonRef.current?.focus();
+      } else {
+        acceptButtonRef.current?.focus();
+      }
     }, 30);
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -279,15 +285,27 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleConfirm()}
-                className="w-full py-3.5 px-5 rounded-xl font-display text-base font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-[0_0_24px_-4px_rgba(16,185,129,0.75)] disabled:opacity-60 transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                className={`w-full py-3.5 px-5 rounded-xl font-display text-base font-bold disabled:opacity-60 transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                  request.variant === 'danger'
+                    ? 'bg-red-600 hover:bg-red-500 text-white shadow-[0_0_24px_-4px_rgba(239,68,68,0.65)] focus-visible:ring-red-300'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-[0_0_24px_-4px_rgba(16,185,129,0.75)] focus-visible:ring-emerald-300'
+                }`}
               >
                 {submitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Guardando...</span>
+                    <span>
+                      {request.submittingLabel ||
+                        (request.variant === 'danger'
+                          ? 'Eliminando...'
+                          : 'Guardando...')}
+                    </span>
                   </>
                 ) : (
-                  <span>Aceptar</span>
+                  <span>
+                    {request.confirmLabel ||
+                      (request.variant === 'danger' ? 'Eliminar' : 'Aceptar')}
+                  </span>
                 )}
               </button>
             </div>
@@ -295,9 +313,15 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
               <CornerDownLeft className="w-3.5 h-3.5" />
               <span>
-                Presiona <strong className="text-slate-200">Enter</strong> para
-                aceptar o <strong className="text-slate-200">Esc</strong> para
+                Presiona <strong className="text-slate-200">Esc</strong> para
                 cancelar
+                {request.variant !== 'danger' && (
+                  <>
+                    {' '}
+                    o <strong className="text-slate-200">Enter</strong> para
+                    aceptar
+                  </>
+                )}
               </span>
             </div>
           </div>

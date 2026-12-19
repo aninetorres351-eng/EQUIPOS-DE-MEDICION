@@ -95,6 +95,7 @@ import {
   classifyEquipmentChange,
   clearAuditLogsInFirestore,
   deleteEquipmentFromFirestore,
+  deleteMultipleEquipmentFromFirestore,
   deletePersonnelFromFirestore,
   deleteSampleEquipmentFromFirestore,
   initializeUserAndCheckAccess,
@@ -352,6 +353,8 @@ export default function App() {
       title: string;
       detail: string;
       meta: ToastMetaItem[];
+      confirmLabel?: string;
+      submittingLabel?: string;
       execute: () => Promise<boolean>;
     }): Promise<boolean> => {
       return new Promise((resolve) => {
@@ -362,6 +365,8 @@ export default function App() {
           title: params.title,
           detail: params.detail,
           meta: params.meta,
+          confirmLabel: params.confirmLabel,
+          submittingLabel: params.submittingLabel,
           onConfirm: async () => {
             const ok = await params.execute();
             setConfirmRequest(null);
@@ -1089,6 +1094,96 @@ export default function App() {
         } · Última ubicación: ${target.ubicacionActual}`,
       });
     }
+  };
+
+  const handleDeleteMultipleItems = async (
+    selectedItems: EquipmentItem[]
+  ): Promise<boolean> => {
+    if (!isAdmin || !user || selectedItems.length === 0) {
+      return false;
+    }
+    const count = selectedItems.length;
+    const assignedCount = selectedItems.filter(
+      (eq) => getEquipmentAvailability(eq).code === 'ASIGNADO'
+    ).length;
+    const previewCodes = selectedItems
+      .slice(0, 5)
+      .map((eq) => eq.codigoSical || eq.descripcion || eq.id)
+      .join(', ');
+    const codesSummary =
+      count > 5 ? `${previewCodes} y ${count - 5} más` : previewCodes;
+
+    const meta: ToastMetaItem[] = [
+      {
+        label: 'Equipos a eliminar',
+        value: String(count),
+        mono: true,
+      },
+      {
+        label: 'Códigos / Referencias',
+        value: codesSummary,
+      },
+    ];
+    if (assignedCount > 0) {
+      meta.push({
+        label: 'Actualmente asignados',
+        value: String(assignedCount),
+        mono: true,
+      });
+    }
+
+    return requestActionConfirmation({
+      variant: 'danger',
+      title:
+        count === 1
+          ? '¿Eliminar 1 equipo permanentemente?'
+          : `¿Eliminar ${count} equipos permanentemente?`,
+      detail:
+        count === 1
+          ? 'Se eliminará de forma permanente 1 equipo de la base de datos (workspaces/sepcon-main/equipment). Esta acción no se puede deshacer.'
+          : `Se eliminarán de forma permanente ${count} equipos de la base de datos (workspaces/sepcon-main/equipment). Esta acción no se puede deshacer.`,
+      meta,
+      confirmLabel:
+        count === 1
+          ? 'Eliminar equipo'
+          : `Eliminar ${count} equipos`,
+      submittingLabel: 'Eliminando...',
+      execute: async () => {
+        const targets = selectedItems.map((eq) => ({
+          id: eq.id,
+          legacyCertIds: (eq.certificadosHistorial || [])
+            .filter((c) => !c.url || c.url.startsWith('firestore:'))
+            .map((c) => c.id),
+        }));
+        let deletedCount = 0;
+        const ok = await runCloudWrite(
+          'eliminar los equipos seleccionados',
+          deleteMultipleEquipmentFromFirestore(targets).then((res) => {
+            deletedCount = res;
+          })
+        );
+        if (!ok) return false;
+
+        const deletedIdSet = new Set(selectedItems.map((eq) => eq.id));
+        if (drawerItem && deletedIdSet.has(drawerItem.id)) {
+          setDrawerItem(null);
+        }
+
+        recordAudit({
+          action: 'ELIMINACION',
+          equipmentId: 'bulk-delete',
+          codigoSical:
+            count === 1
+              ? selectedItems[0].codigoSical || '—'
+              : `MÚLTIPLE (${deletedCount})`,
+          equipmentDescription: `${deletedCount} ${
+            deletedCount === 1 ? 'equipo eliminado' : 'equipos eliminados'
+          }`,
+          details: `Eliminación múltiple en Inventario Maestro: ${deletedCount} equipo(s) eliminado(s) permanentemente · Referencias: ${codesSummary}`,
+        });
+        return true;
+      },
+    });
   };
 
   const handleDuplicateItem = async (source: EquipmentItem) => {
@@ -2033,6 +2128,8 @@ export default function App() {
             <EquipmentTable
               items={filteredAndSortedItems}
               totalCount={items.length}
+              canEdit={canEdit}
+              isAdmin={isAdmin}
               locationOptions={locationOptions}
               filters={filters}
               onFiltersChange={setFilters}
@@ -2045,6 +2142,7 @@ export default function App() {
                 canEdit ? () => setShowBulkPdfModal(true) : undefined
               }
               onOpenExport={() => setShowExportModal(true)}
+              onDeleteSelected={isAdmin ? handleDeleteMultipleItems : undefined}
               onRequestAssign={(eq) => {
                 if (!canEdit) return;
                 setAssignModalState({ open: true, equipment: eq, person: null });
