@@ -1099,7 +1099,7 @@ export default function App() {
   const handleDeleteMultipleItems = async (
     selectedItems: EquipmentItem[]
   ): Promise<boolean> => {
-    if (!isAdmin || !user || selectedItems.length === 0) {
+    if (!user || selectedItems.length === 0) {
       return false;
     }
     const count = selectedItems.length;
@@ -2142,7 +2142,7 @@ export default function App() {
                 canEdit ? () => setShowBulkPdfModal(true) : undefined
               }
               onOpenExport={() => setShowExportModal(true)}
-              onDeleteSelected={isAdmin ? handleDeleteMultipleItems : undefined}
+              onDeleteSelected={handleDeleteMultipleItems}
               onRequestAssign={(eq) => {
                 if (!canEdit) return;
                 setAssignModalState({ open: true, equipment: eq, person: null });

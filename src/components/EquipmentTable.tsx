@@ -373,19 +373,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const masterCheckboxRef = useRef<HTMLInputElement | null>(null);
 
   const visibleSelectedItems = useMemo(() => {
-    if (!isAdmin) return [];
     return items.filter((item) => selectedIds.has(item.id));
-  }, [isAdmin, items, selectedIds]);
+  }, [items, selectedIds]);
 
   const selectedCount = visibleSelectedItems.length;
   const allVisibleSelected = items.length > 0 && selectedCount === items.length;
   const someVisibleSelected = selectedCount > 0 && selectedCount < items.length;
 
   useEffect(() => {
-    if (!isAdmin) {
-      setSelectedIds((prev) => (prev.size > 0 ? new Set() : prev));
-      return;
-    }
     const visibleIdSet = new Set(items.map((item) => item.id));
     setSelectedIds((prev) => {
       if (prev.size === 0) return prev;
@@ -400,7 +395,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       });
       return changed ? next : prev;
     });
-  }, [isAdmin, items]);
+  }, [items]);
 
   useEffect(() => {
     if (masterCheckboxRef.current) {
@@ -409,7 +404,6 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   }, [someVisibleSelected]);
 
   const toggleSelectAllVisible = () => {
-    if (!isAdmin) return;
     if (allVisibleSelected) {
       setSelectedIds(new Set());
     } else {
@@ -418,7 +412,6 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   };
 
   const toggleSelectItem = (id: string) => {
-    if (!isAdmin) return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -431,12 +424,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   };
 
   const handleDeleteSelectedClick = async () => {
-    if (
-      !isAdmin ||
-      !onDeleteSelected ||
-      visibleSelectedItems.length === 0 ||
-      bulkDeleting
-    ) {
+    if (!onDeleteSelected || visibleSelectedItems.length === 0 || bulkDeleting) {
       return;
     }
     setBulkDeleting(true);
@@ -451,10 +439,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   };
 
   const getStickyLeftClass = (colId: string): string => {
-    if (colId === 'indice') return isAdmin ? 'left-[44px]' : 'left-0';
-    if (colId === 'codigoSical') return isAdmin ? 'left-[100px]' : 'left-[56px]';
-    if (colId === 'descripcion')
-      return isAdmin ? 'md:left-[232px]' : 'md:left-[188px]';
+    if (colId === 'indice') return 'left-[44px]';
+    if (colId === 'codigoSical') return 'left-[100px]';
+    if (colId === 'descripcion') return 'md:left-[232px]';
     return '';
   };
 
@@ -1057,7 +1044,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
 
           {/* Bulk Delete + Bulk PDF + Export + Column Visibility Toggle */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {isAdmin && selectedCount > 0 && onDeleteSelected && (
+            {selectedCount > 0 && onDeleteSelected && (
               <button
                 type="button"
                 disabled={bulkDeleting}
@@ -1324,31 +1311,29 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           <table className="w-max min-w-full border-collapse text-left text-[13px]">
             <thead>
               <tr className="bg-[#0f172a] border-b border-[#334155]">
-                {isAdmin && (
-                  <th
-                    scope="col"
-                    className="sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] px-2.5 py-3 text-center bg-[#0f172a] border-r border-[#334155]"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      ref={masterCheckboxRef}
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={toggleSelectAllVisible}
-                      aria-label={
-                        allVisibleSelected
-                          ? 'Deseleccionar todos los equipos visibles'
-                          : 'Seleccionar todos los equipos visibles'
-                      }
-                      title={
-                        allVisibleSelected
-                          ? 'Deseleccionar todos los equipos visibles'
-                          : 'Seleccionar todos los equipos visibles'
-                      }
-                      className="w-4 h-4 rounded border-slate-500 bg-[#0b1120] text-[#38bdf8] accent-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/40 cursor-pointer align-middle"
-                    />
-                  </th>
-                )}
+                <th
+                  scope="col"
+                  className="sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] px-2.5 py-3 text-center bg-[#0f172a] border-r border-[#334155]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <input
+                    ref={masterCheckboxRef}
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAllVisible}
+                    aria-label={
+                      allVisibleSelected
+                        ? 'Deseleccionar todos los equipos visibles'
+                        : 'Seleccionar todos los equipos visibles'
+                    }
+                    title={
+                      allVisibleSelected
+                        ? 'Deseleccionar todos los equipos visibles'
+                        : 'Seleccionar todos los equipos visibles'
+                    }
+                    className="w-4 h-4 rounded border-slate-500 bg-[#0b1120] text-[#38bdf8] accent-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/40 cursor-pointer align-middle"
+                  />
+                </th>
                 {visibleColumns.map((col) => {
                   const alignCls =
                     col.align === 'right'
@@ -1380,7 +1365,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             </thead>
             <tbody className="divide-y divide-[#334155]/60">
               {items.map((item) => {
-                const isSelected = isAdmin && selectedIds.has(item.id);
+                const isSelected = selectedIds.has(item.id);
                 return (
                   <tr
                     key={item.id}
@@ -1391,24 +1376,22 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                         : 'hover:bg-[#26354d]/65'
                     }`}
                   >
-                    {isAdmin && (
-                      <td
-                        className={`sticky left-0 z-10 w-[44px] min-w-[44px] max-w-[44px] px-2.5 py-2 text-center border-r border-[#334155] ${
-                          isSelected
-                            ? 'bg-[#21334d] group-hover:bg-[#253a57]'
-                            : 'bg-[#1e293b] group-hover:bg-[#26354d]'
-                        }`}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectItem(item.id)}
-                          aria-label={`Seleccionar equipo ${item.codigoSical || item.descripcion || item.id}`}
-                          className="w-4 h-4 rounded border-slate-500 bg-[#0b1120] text-[#38bdf8] accent-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/40 cursor-pointer align-middle"
-                        />
-                      </td>
-                    )}
+                    <td
+                      className={`sticky left-0 z-10 w-[44px] min-w-[44px] max-w-[44px] px-2.5 py-2 text-center border-r border-[#334155] ${
+                        isSelected
+                          ? 'bg-[#21334d] group-hover:bg-[#253a57]'
+                          : 'bg-[#1e293b] group-hover:bg-[#26354d]'
+                      }`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectItem(item.id)}
+                        aria-label={`Seleccionar equipo ${item.codigoSical || item.descripcion || item.id}`}
+                        className="w-4 h-4 rounded border-slate-500 bg-[#0b1120] text-[#38bdf8] accent-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/40 cursor-pointer align-middle"
+                      />
+                    </td>
                     {visibleColumns.map((col) => {
                       const alignCls =
                         col.align === 'right'
