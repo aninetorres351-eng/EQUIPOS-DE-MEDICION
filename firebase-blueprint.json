@@ -207,6 +207,10 @@
         "certificadoPdfNombre": { "type": "string", "maxLength": 255 },
         "certificadoPdfFecha": { "type": "string", "maxLength": 20 },
         "certificadosHistorial": { "type": "array" },
+        "seccion": {
+          "type": "string",
+          "enum": ["MASTER", "PIPING"]
+        },
         "createdByUid": {
           "type": "string",
           "minLength": 1,

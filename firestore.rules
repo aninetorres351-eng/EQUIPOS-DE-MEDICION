@@ -144,6 +144,7 @@ service cloud.firestore {
           'nombreApellido', 'cargo', 'area', 'fechaAsignacion', 'contenedor',
           'estante', 'letra', 'columna',
           'certificadoPdfUrl', 'certificadoPdfNombre', 'certificadoPdfFecha', 'certificadosHistorial',
+          'seccion',
           'createdByUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.workspaceId)
@@ -181,6 +182,7 @@ service cloud.firestore {
         && (!('certificadoPdfNombre' in data) || (data.certificadoPdfNombre is string && data.certificadoPdfNombre.size() <= 255))
         && (!('certificadoPdfFecha' in data) || (data.certificadoPdfFecha is string && data.certificadoPdfFecha.size() <= 20))
         && (!('certificadosHistorial' in data) || isValidCertificateList(data.certificadosHistorial))
+        && (!('seccion' in data) || data.seccion in ['MASTER', 'PIPING'])
         && isValidId(data.createdByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

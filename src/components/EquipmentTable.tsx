@@ -9,11 +9,13 @@ import {
   FileText,
   FileUp,
   Filter,
+  FolderInput,
   Loader2,
   RotateCcw,
   Search,
   SlidersHorizontal,
   Trash2,
+  Undo2,
   UserCheck,
 } from 'lucide-react';
 import {
@@ -47,6 +49,8 @@ interface EquipmentTableProps {
   onOpenBulkPdf?: () => void;
   onOpenExport?: () => void;
   onDeleteSelected?: (selectedItems: EquipmentItem[]) => Promise<boolean>;
+  sectionMode?: 'MASTER' | 'PIPING';
+  onMoveSelected?: (selectedItems: EquipmentItem[]) => Promise<boolean>;
   onRequestAssign: (item: EquipmentItem) => void;
   onReturnToWarehouse: (item: EquipmentItem) => void;
   onPreviewPdf: (item: EquipmentItem) => void;
@@ -358,6 +362,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   onOpenBulkPdf,
   onOpenExport,
   onDeleteSelected,
+  sectionMode = 'MASTER',
+  onMoveSelected,
   onRequestAssign,
   onReturnToWarehouse,
   onPreviewPdf,
@@ -370,7 +376,12 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkMoving, setBulkMoving] = useState(false);
   const masterCheckboxRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [sectionMode]);
 
   const visibleSelectedItems = useMemo(() => {
     return items.filter((item) => selectedIds.has(item.id));
@@ -424,7 +435,12 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   };
 
   const handleDeleteSelectedClick = async () => {
-    if (!onDeleteSelected || visibleSelectedItems.length === 0 || bulkDeleting) {
+    if (
+      !onDeleteSelected ||
+      visibleSelectedItems.length === 0 ||
+      bulkDeleting ||
+      bulkMoving
+    ) {
       return;
     }
     setBulkDeleting(true);
@@ -435,6 +451,26 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       }
     } finally {
       setBulkDeleting(false);
+    }
+  };
+
+  const handleMoveSelectedClick = async () => {
+    if (
+      !onMoveSelected ||
+      visibleSelectedItems.length === 0 ||
+      bulkMoving ||
+      bulkDeleting
+    ) {
+      return;
+    }
+    setBulkMoving(true);
+    try {
+      const moved = await onMoveSelected(visibleSelectedItems);
+      if (moved) {
+        setSelectedIds(new Set());
+      }
+    } finally {
+      setBulkMoving(false);
     }
   };
 
@@ -1042,12 +1078,36 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             )}
           </div>
 
-          {/* Bulk Delete + Bulk PDF + Export + Column Visibility Toggle */}
+          {/* Bulk Move + Bulk Delete + Bulk PDF + Export + Column Visibility Toggle */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {selectedCount > 0 && onMoveSelected && (
+              <button
+                type="button"
+                disabled={bulkMoving || bulkDeleting}
+                onClick={() => void handleMoveSelectedClick()}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg text-white disabled:opacity-60 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                  sectionMode === 'PIPING'
+                    ? 'bg-sky-600 border-sky-400/50 hover:bg-sky-500 active:bg-sky-700 shadow-sky-950/50'
+                    : 'bg-indigo-600 border-indigo-400/50 hover:bg-indigo-500 active:bg-indigo-700 shadow-indigo-950/50'
+                }`}
+              >
+                {sectionMode === 'PIPING' ? (
+                  <>
+                    <Undo2 className="w-4 h-4 shrink-0" />
+                    <span>Devolver a Inventario Maestro ({selectedCount})</span>
+                  </>
+                ) : (
+                  <>
+                    <FolderInput className="w-4 h-4 shrink-0" />
+                    <span>Mover a Equipos Piping ({selectedCount})</span>
+                  </>
+                )}
+              </button>
+            )}
             {selectedCount > 0 && onDeleteSelected && (
               <button
                 type="button"
-                disabled={bulkDeleting}
+                disabled={bulkDeleting || bulkMoving}
                 onClick={() => void handleDeleteSelectedClick()}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold bg-red-600 border border-red-400/50 rounded-lg text-white hover:bg-red-500 active:bg-red-700 disabled:opacity-60 shadow-sm shadow-red-950/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
@@ -1268,12 +1328,16 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         <div className="py-16 px-6 text-center">
           <p className="text-sm font-medium text-white">
             {totalCount === 0
-              ? 'El inventario está vacío (0 equipos)'
+              ? sectionMode === 'PIPING'
+                ? 'No hay equipos en Equipos Piping (0 equipos)'
+                : 'El inventario está vacío (0 equipos)'
               : 'No se encontraron equipos con los filtros actuales'}
           </p>
           <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
             {totalCount === 0
-              ? 'Registra un equipo individualmente o usa la carga masiva para pegar o importar tu tabla desde Excel.'
+              ? sectionMode === 'PIPING'
+                ? 'Selecciona equipos en Inventario Maestro y pulsa «Mover a Equipos Piping (X)» para trasladarlos aquí sin alterar sus datos, certificados ni historial.'
+                : 'Registra un equipo individualmente o usa la carga masiva para pegar o importar tu tabla desde Excel.'
               : 'Ajusta los criterios de búsqueda o registra un nuevo equipo para continuar el control de calibración y almacén.'}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
@@ -1286,7 +1350,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 Restablecer filtros
               </button>
             )}
-            {canEdit && onOpenImport && (
+            {sectionMode === 'MASTER' && canEdit && onOpenImport && (
               <button
                 type="button"
                 onClick={onOpenImport}
@@ -1301,7 +1365,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 onClick={onCreateNew}
                 className="px-4 py-2 text-xs font-semibold bg-[#38bdf8] text-[#061325] rounded-lg hover:bg-[#7dd3fc] transition-colors"
               >
-                Registrar primer equipo
+                {sectionMode === 'PIPING'
+                  ? 'Registrar equipo en Piping'
+                  : 'Registrar primer equipo'}
               </button>
             )}
           </div>

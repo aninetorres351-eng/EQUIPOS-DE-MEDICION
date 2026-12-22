@@ -25,6 +25,8 @@ interface ReportExportModalProps {
   filteredItems: EquipmentItem[];
   personnel: PersonnelMember[];
   hasActiveFilters: boolean;
+  sectionLabel?: string;
+  filenameSlug?: string;
   onClose: () => void;
 }
 
@@ -33,6 +35,8 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
   filteredItems,
   personnel,
   hasActiveFilters,
+  sectionLabel,
+  filenameSlug,
   onClose,
 }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -92,7 +96,9 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
               <div className="flex items-center gap-2">
                 <Package className="w-4 h-4 text-[#10b981]" />
                 <h3 className="text-sm font-semibold text-slate-100">
-                  Reporte Completo — Todos los Equipos ({allItems.length})
+                  {sectionLabel
+                    ? `Reporte Completo — ${sectionLabel} (${allItems.length})`
+                    : `Reporte Completo — Todos los Equipos (${allItems.length})`}
                 </h3>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
@@ -108,8 +114,12 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({
               onClick={() =>
                 runExport('all', () =>
                   exportMasterEquipmentExcel(allItems, personnel, {
-                    scopeLabel: `Todos los equipos (${allItems.length})`,
-                    filenamePrefix: 'reporte_completo_todos_equipos',
+                    scopeLabel: sectionLabel
+                      ? `${sectionLabel} (${allItems.length})`
+                      : `Todos los equipos (${allItems.length})`,
+                    filenamePrefix: filenameSlug
+                      ? `reporte_completo_${filenameSlug}`
+                      : 'reporte_completo_todos_equipos',
                   })
                 )
               }

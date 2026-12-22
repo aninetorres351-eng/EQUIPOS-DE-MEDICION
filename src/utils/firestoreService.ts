@@ -23,6 +23,7 @@ import {
   AuditLogEntry,
   EquipmentCertificate,
   EquipmentItem,
+  EquipmentSection,
   EstadoActual,
   FrecuenciaCalibracion,
   PersonnelMember,
@@ -196,6 +197,12 @@ function validUbicacion(val: unknown): UbicacionActual {
   return s;
 }
 
+export function validSeccion(val: unknown): EquipmentSection {
+  return String(val || '').trim().toUpperCase() === 'PIPING'
+    ? 'PIPING'
+    : 'MASTER';
+}
+
 function ensureAllowedEmailsList(allowedEmails: string[]): string[] {
   const set = new Set<string>([BOOTSTRAP_ADMIN_EMAIL]);
   allowedEmails.forEach((e) => {
@@ -356,6 +363,7 @@ export function buildEquipmentFields(
     certificadoPdfNombre: currentCert ? currentCert.fileName : '',
     certificadoPdfFecha: currentCert ? currentCert.calibrationDate : '',
     certificadosHistorial: history,
+    seccion: validSeccion(item.seccion),
   };
 }
 
@@ -665,6 +673,7 @@ export function subscribeToEquipment(
             certificadosHistorial[0]?.calibrationDate ||
             String(data.certificadoPdfFecha || ''),
           certificadosHistorial,
+          seccion: validSeccion(data.seccion),
         };
       });
       list.sort((a, b) => a.indice - b.indice);
@@ -1249,6 +1258,39 @@ export async function deleteMultipleEquipmentFromFirestore(
   }
 
   return uniqueTargets.length;
+}
+
+export async function moveEquipmentSectionInFirestore(
+  ids: string[],
+  targetSection: EquipmentSection
+): Promise<number> {
+  const path = `workspaces/${WORKSPACE_ID}/equipment`;
+  if (ids.length === 0) return 0;
+
+  const seenIds = new Set<string>();
+  const uniqueIds: string[] = [];
+  for (const id of ids) {
+    const safeId = sanitizeDocId(id, 'eq');
+    if (seenIds.has(safeId)) continue;
+    seenIds.add(safeId);
+    uniqueIds.push(safeId);
+  }
+
+  if (uniqueIds.length === 0) return 0;
+
+  // Use batch.update so ONLY seccion and updatedAt are modified —
+  // codes, serials, statuses, assignments, PDF certificates, and history stay 100% intact.
+  const ops = uniqueIds.map((safeId) => {
+    const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+    return (batch: ReturnType<typeof writeBatch>) =>
+      batch.update(ref, {
+        seccion: targetSection,
+        updatedAt: serverTimestamp(),
+      });
+  });
+
+  await commitInChunks(ops, path, OperationType.UPDATE);
+  return uniqueIds.length;
 }
 
 export async function savePersonnelToFirestore(

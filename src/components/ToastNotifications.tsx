@@ -29,6 +29,7 @@ export interface ConfirmDialogRequest {
   title: string;
   detail: string;
   meta: ToastMetaItem[];
+  badgeLabel?: string;
   confirmLabel?: string;
   submittingLabel?: string;
   onConfirm: () => Promise<boolean>;
@@ -216,7 +217,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             <span
               className={`text-[11px] font-bold uppercase tracking-wider truncate ${cfg.badgeClass}`}
             >
-              {cfg.badgeLabel}
+              {request.badgeLabel || cfg.badgeLabel}
             </span>
           </div>
         </div>

@@ -9,8 +9,11 @@ export type FrecuenciaCalibracion =
 
 export type UbicacionActual = string;
 
+export type EquipmentSection = 'MASTER' | 'PIPING';
+
 export interface EquipmentItem {
   id: string;
+  seccion?: EquipmentSection;
   // A. Identificación del Equipo (Cols 1-9)
   indice: number;
   codigoSical: string;
@@ -86,6 +89,7 @@ export interface PersonnelMember {
 
 export type ViewTab =
   | 'inventario'
+  | 'piping'
   | 'calibraciones'
   | 'guias'
   | 'almacen'

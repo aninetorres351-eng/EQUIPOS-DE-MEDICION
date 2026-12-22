@@ -15,6 +15,7 @@ import {
   Download,
   FileSpreadsheet,
   FileUp,
+  Folder,
   History,
   Layers,
   LayoutGrid,
@@ -69,6 +70,7 @@ import {
   AuditAction,
   AuditLogEntry,
   EquipmentItem,
+  EquipmentSection,
   FilterState,
   PersonnelMember,
   SortConfig,
@@ -101,6 +103,7 @@ import {
   initializeUserAndCheckAccess,
   isSampleEquipmentCode,
   logEquipmentAuditEvent,
+  moveEquipmentSectionInFirestore,
   rejectAccessRequest,
   removeAuthorizedMember,
   sanitizeDocId,
@@ -258,6 +261,12 @@ const NAV_ITEMS: {
     icon: LayoutGrid,
   },
   {
+    id: 'piping',
+    label: 'Equipos Piping',
+    breadcrumb: 'Equipos Piping',
+    icon: Folder,
+  },
+  {
     id: 'calibraciones',
     label: 'Calibraciones',
     breadcrumb: 'Control de Calibraciones',
@@ -319,6 +328,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ViewTab>('inventario');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
+  const [pipingFilters, setPipingFilters] =
+    useState<FilterState>(INITIAL_FILTERS);
   const [sortConfig, setSortConfig] = useState<SortConfig>({
     key: 'indice',
     direction: 'asc',
@@ -353,6 +364,7 @@ export default function App() {
       title: string;
       detail: string;
       meta: ToastMetaItem[];
+      badgeLabel?: string;
       confirmLabel?: string;
       submittingLabel?: string;
       execute: () => Promise<boolean>;
@@ -365,6 +377,7 @@ export default function App() {
           title: params.title,
           detail: params.detail,
           meta: params.meta,
+          badgeLabel: params.badgeLabel,
           confirmLabel: params.confirmLabel,
           submittingLabel: params.submittingLabel,
           onConfirm: async () => {
@@ -620,21 +633,38 @@ export default function App() {
     [workspace]
   );
 
+  const isPipingView = activeTab === 'piping';
+
+  const masterItems = useMemo(
+    () => items.filter((i) => i.seccion !== 'PIPING'),
+    [items]
+  );
+
+  const pipingItems = useMemo(
+    () => items.filter((i) => i.seccion === 'PIPING'),
+    [items]
+  );
+
+  const activeSectionItems = isPipingView ? pipingItems : masterItems;
+  const activeFilters = isPipingView ? pipingFilters : filters;
+  const setActiveFilters = isPipingView ? setPipingFilters : setFilters;
+
   const metrics = useMemo(() => {
-    const total = items.length;
-    const vigentes = items.filter((i) => i.estadoActual === 'VIGENTE').length;
-    const porCalibrar = items.filter(
+    const source = activeSectionItems;
+    const total = source.length;
+    const vigentes = source.filter((i) => i.estadoActual === 'VIGENTE').length;
+    const porCalibrar = source.filter(
       (i) => i.estadoActual === 'POR CALIBRAR'
     ).length;
-    const vencidos = items.filter((i) => i.estadoActual === 'VENCIDO').length;
-    const disponibles = items.filter(
+    const vencidos = source.filter((i) => i.estadoActual === 'VENCIDO').length;
+    const disponibles = source.filter(
       (i) => getEquipmentAvailability(i).code === 'DISPONIBLE'
     ).length;
-    const asignados = items.filter(
+    const asignados = source.filter(
       (i) => getEquipmentAvailability(i).code === 'ASIGNADO'
     ).length;
     return { total, vigentes, porCalibrar, vencidos, disponibles, asignados };
-  }, [items]);
+  }, [activeSectionItems]);
 
   const nextIndex = useMemo(() => {
     if (items.length === 0) return 1;
@@ -642,6 +672,10 @@ export default function App() {
   }, [items]);
 
   const locationOptions = useMemo(() => getLocationOptions(items), [items]);
+  const activeSectionLocationOptions = useMemo(
+    () => getLocationOptions(activeSectionItems),
+    [activeSectionItems]
+  );
 
   const sampleEquipmentCount = useMemo(
     () => items.filter((i) => isSampleEquipmentCode(i.codigoSical)).length,
@@ -649,9 +683,9 @@ export default function App() {
   );
 
   const filteredAndSortedItems = useMemo(() => {
-    const q = filters.search.trim().toLowerCase();
+    const q = activeFilters.search.trim().toLowerCase();
 
-    const filtered = items.filter((item) => {
+    const filtered = activeSectionItems.filter((item) => {
       if (q) {
         const haystack = [
           item.codigoSical,
@@ -671,38 +705,54 @@ export default function App() {
         if (!haystack.includes(q)) return false;
       }
 
-      if (filters.estadoActual && item.estadoActual !== filters.estadoActual)
-        return false;
-      if (filters.estadoActual2 && item.estadoActual2 !== filters.estadoActual2)
-        return false;
       if (
-        filters.ubicacionActual &&
-        item.ubicacionActual !== filters.ubicacionActual
+        activeFilters.estadoActual &&
+        item.estadoActual !== activeFilters.estadoActual
       )
         return false;
-      if (filters.tipo && item.tipo !== filters.tipo) return false;
-      if (filters.marca && item.marca !== filters.marca) return false;
       if (
-        filters.frecuencia &&
-        item.frecuenciaCalibracion !== filters.frecuencia
+        activeFilters.estadoActual2 &&
+        item.estadoActual2 !== activeFilters.estadoActual2
       )
         return false;
-      if (filters.area && item.area !== filters.area) return false;
-      if (filters.contenedor && item.contenedor !== filters.contenedor)
+      if (
+        activeFilters.ubicacionActual &&
+        item.ubicacionActual !== activeFilters.ubicacionActual
+      )
+        return false;
+      if (activeFilters.tipo && item.tipo !== activeFilters.tipo) return false;
+      if (activeFilters.marca && item.marca !== activeFilters.marca)
+        return false;
+      if (
+        activeFilters.frecuencia &&
+        item.frecuenciaCalibracion !== activeFilters.frecuencia
+      )
+        return false;
+      if (activeFilters.area && item.area !== activeFilters.area) return false;
+      if (
+        activeFilters.contenedor &&
+        item.contenedor !== activeFilters.contenedor
+      )
         return false;
 
-      if (filters.soloAsignados === 'assigned') {
+      if (activeFilters.soloAsignados === 'assigned') {
         if (!item.dni && !item.nombreApellido) return false;
-      } else if (filters.soloAsignados === 'unassigned') {
+      } else if (activeFilters.soloAsignados === 'unassigned') {
         if (item.dni || item.nombreApellido) return false;
       }
 
-      if (filters.disponibilidad !== 'all') {
+      if (activeFilters.disponibilidad !== 'all') {
         const avail = getEquipmentAvailability(item);
-        if (filters.disponibilidad === 'DISPONIBLE' && avail.code !== 'DISPONIBLE') {
+        if (
+          activeFilters.disponibilidad === 'DISPONIBLE' &&
+          avail.code !== 'DISPONIBLE'
+        ) {
           return false;
         }
-        if (filters.disponibilidad === 'SIN_STOCK' && avail.code === 'DISPONIBLE') {
+        if (
+          activeFilters.disponibilidad === 'SIN_STOCK' &&
+          avail.code === 'DISPONIBLE'
+        ) {
           return false;
         }
       }
@@ -733,7 +783,7 @@ export default function App() {
         }) * dir
       );
     });
-  }, [items, filters, sortConfig]);
+  }, [activeSectionItems, activeFilters, sortConfig]);
 
   // --- Auth Handlers ---
   const handleGoogleSignIn = async () => {
@@ -850,7 +900,10 @@ export default function App() {
   const handleOpenNew = () => {
     if (!canEdit) return;
     setIsNewItem(true);
-    setDrawerItem(createEmptyEquipment(nextIndex));
+    setDrawerItem({
+      ...createEmptyEquipment(nextIndex),
+      seccion: activeTab === 'piping' ? 'PIPING' : 'MASTER',
+    });
   };
 
   const handleSelectItem = (item: EquipmentItem) => {
@@ -1180,6 +1233,100 @@ export default function App() {
             deletedCount === 1 ? 'equipo eliminado' : 'equipos eliminados'
           }`,
           details: `Eliminación múltiple en Inventario Maestro: ${deletedCount} equipo(s) eliminado(s) permanentemente · Referencias: ${codesSummary}`,
+        });
+        return true;
+      },
+    });
+  };
+
+  const handleMoveSelectedSection = async (
+    selectedItems: EquipmentItem[],
+    targetSection: EquipmentSection
+  ): Promise<boolean> => {
+    if (!user || selectedItems.length === 0) {
+      return false;
+    }
+    const count = selectedItems.length;
+    const toPiping = targetSection === 'PIPING';
+    const targetLabel = toPiping ? 'Equipos Piping' : 'Inventario Maestro';
+    const previewCodes = selectedItems
+      .slice(0, 5)
+      .map((eq) => eq.codigoSical || eq.descripcion || eq.id)
+      .join(', ');
+    const codesSummary =
+      count > 5 ? `${previewCodes} y ${count - 5} más` : previewCodes;
+
+    return requestActionConfirmation({
+      variant: toPiping ? 'create-person' : 'return',
+      badgeLabel: toPiping
+        ? 'Traslado a Equipos Piping'
+        : 'Retorno a Inventario Maestro',
+      title: toPiping
+        ? count === 1
+          ? '¿Mover 1 equipo a Equipos Piping?'
+          : `¿Mover ${count} equipos a Equipos Piping?`
+        : count === 1
+          ? '¿Devolver 1 equipo a Inventario Maestro?'
+          : `¿Devolver ${count} equipos a Inventario Maestro?`,
+      detail: toPiping
+        ? `Se trasladarán ${count === 1 ? '1 equipo' : `${count} equipos`} a la sección «Equipos Piping». Sus códigos SICAL, series, estados, asignaciones, certificados PDF e historial permanecerán 100% intactos.`
+        : `Se devolverán ${count === 1 ? '1 equipo' : `${count} equipos`} a la sección «Inventario Maestro». Sus códigos SICAL, series, estados, asignaciones, certificados PDF e historial permanecerán 100% intactos.`,
+      meta: [
+        {
+          label: toPiping ? 'Equipos a mover' : 'Equipos a devolver',
+          value: String(count),
+          mono: true,
+        },
+        {
+          label: 'Destino',
+          value: targetLabel,
+        },
+        {
+          label: 'Códigos / Referencias',
+          value: codesSummary,
+        },
+      ],
+      confirmLabel: toPiping
+        ? count === 1
+          ? 'Mover a Piping'
+          : `Mover ${count} equipos`
+        : count === 1
+          ? 'Devolver a Maestro'
+          : `Devolver ${count} equipos`,
+      submittingLabel: toPiping ? 'Moviendo...' : 'Devolviendo...',
+      execute: async () => {
+        let movedCount = 0;
+        const ok = await runCloudWrite(
+          toPiping
+            ? 'mover los equipos a Equipos Piping'
+            : 'devolver los equipos a Inventario Maestro',
+          moveEquipmentSectionInFirestore(
+            selectedItems.map((eq) => eq.id),
+            targetSection
+          ).then((res) => {
+            movedCount = res;
+          })
+        );
+        if (!ok) return false;
+
+        const movedIdSet = new Set(selectedItems.map((eq) => eq.id));
+        if (drawerItem && movedIdSet.has(drawerItem.id)) {
+          setDrawerItem(null);
+        }
+
+        recordAudit({
+          action: 'EDICION',
+          equipmentId: toPiping ? 'bulk-move-piping' : 'bulk-move-master',
+          codigoSical:
+            count === 1
+              ? selectedItems[0].codigoSical || '—'
+              : `MÚLTIPLE (${movedCount})`,
+          equipmentDescription: `${movedCount} ${
+            movedCount === 1 ? 'equipo trasladado' : 'equipos trasladados'
+          }`,
+          details: toPiping
+            ? `Traslado a sección Equipos Piping: ${movedCount} equipo(s) movido(s) sin alterar datos, certificados ni historial · Referencias: ${codesSummary}`
+            : `Retorno a sección Inventario Maestro: ${movedCount} equipo(s) devuelto(s) sin alterar datos, certificados ni historial · Referencias: ${codesSummary}`,
         });
         return true;
       },
@@ -1595,8 +1742,11 @@ export default function App() {
   ).length;
 
   const handleMetricQuickFilter = (estado: string) => {
-    setActiveTab('inventario');
-    setFilters((prev) => ({
+    const targetTab: ViewTab = activeTab === 'piping' ? 'piping' : 'inventario';
+    const updateFilters =
+      targetTab === 'piping' ? setPipingFilters : setFilters;
+    setActiveTab(targetTab);
+    updateFilters((prev) => ({
       ...prev,
       estadoActual: prev.estadoActual === estado ? '' : estado,
     }));
@@ -1949,10 +2099,12 @@ export default function App() {
               type="button"
               onClick={() => handleMetricQuickFilter('')}
               aria-pressed={
-                filters.estadoActual === '' && activeTab === 'inventario'
+                activeFilters.estadoActual === '' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
               }
               className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
-                filters.estadoActual === '' && activeTab === 'inventario'
+                activeFilters.estadoActual === '' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
                   ? 'border-[#38bdf8]/60 shadow-[0_0_26px_-8px_rgba(56,189,248,0.45)]'
                   : 'border-[#334155] hover:border-[#38bdf8]/45 hover:shadow-[0_0_22px_-10px_rgba(56,189,248,0.35)]'
               }`}
@@ -1964,7 +2116,7 @@ export default function App() {
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <div className="text-xs font-medium text-slate-300">
-                    Total Equipos
+                    {isPipingView ? 'Total Piping' : 'Total Equipos'}
                   </div>
                   <div className="text-3xl font-display font-bold text-white tabular-nums tracking-tight">
                     {metrics.total}
@@ -1999,10 +2151,12 @@ export default function App() {
               type="button"
               onClick={() => handleMetricQuickFilter('VIGENTE')}
               aria-pressed={
-                filters.estadoActual === 'VIGENTE' && activeTab === 'inventario'
+                activeFilters.estadoActual === 'VIGENTE' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
               }
               className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
-                filters.estadoActual === 'VIGENTE' && activeTab === 'inventario'
+                activeFilters.estadoActual === 'VIGENTE' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
                   ? 'border-[#10b981]/75 bg-[#10b981]/10 shadow-[0_0_28px_-8px_rgba(16,185,129,0.5)]'
                   : 'border-[#334155] hover:border-[#10b981]/50 hover:shadow-[0_0_22px_-10px_rgba(16,185,129,0.35)]'
               }`}
@@ -2029,7 +2183,7 @@ export default function App() {
                   Calibración activa
                 </span>
                 <span className="text-[11px] font-medium text-[#10b981]">
-                  {filters.estadoActual === 'VIGENTE'
+                  {activeFilters.estadoActual === 'VIGENTE'
                     ? 'Filtro activo'
                     : 'Filtrar'}
                 </span>
@@ -2041,12 +2195,12 @@ export default function App() {
               type="button"
               onClick={() => handleMetricQuickFilter('POR CALIBRAR')}
               aria-pressed={
-                filters.estadoActual === 'POR CALIBRAR' &&
-                activeTab === 'inventario'
+                activeFilters.estadoActual === 'POR CALIBRAR' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
               }
               className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
-                filters.estadoActual === 'POR CALIBRAR' &&
-                activeTab === 'inventario'
+                activeFilters.estadoActual === 'POR CALIBRAR' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
                   ? 'border-[#f59e0b]/75 bg-[#f59e0b]/10 shadow-[0_0_28px_-8px_rgba(245,158,11,0.5)]'
                   : 'border-[#334155] hover:border-[#f59e0b]/50 hover:shadow-[0_0_22px_-10px_rgba(245,158,11,0.35)]'
               }`}
@@ -2073,7 +2227,7 @@ export default function App() {
                   Requiere programación
                 </span>
                 <span className="text-[11px] font-medium text-[#f59e0b]">
-                  {filters.estadoActual === 'POR CALIBRAR'
+                  {activeFilters.estadoActual === 'POR CALIBRAR'
                     ? 'Filtro activo'
                     : 'Filtrar'}
                 </span>
@@ -2085,10 +2239,12 @@ export default function App() {
               type="button"
               onClick={() => handleMetricQuickFilter('VENCIDO')}
               aria-pressed={
-                filters.estadoActual === 'VENCIDO' && activeTab === 'inventario'
+                activeFilters.estadoActual === 'VENCIDO' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
               }
               className={`group relative overflow-hidden rounded-xl bg-[#1e293b] p-4 text-left transition-all duration-150 border ${
-                filters.estadoActual === 'VENCIDO' && activeTab === 'inventario'
+                activeFilters.estadoActual === 'VENCIDO' &&
+                (activeTab === 'inventario' || activeTab === 'piping')
                   ? 'border-[#ef4444]/75 bg-[#ef4444]/10 shadow-[0_0_28px_-8px_rgba(239,68,68,0.5)]'
                   : 'border-[#334155] hover:border-[#ef4444]/50 hover:shadow-[0_0_22px_-10px_rgba(239,68,68,0.35)]'
               }`}
@@ -2115,7 +2271,7 @@ export default function App() {
                   Fuera de vigencia
                 </span>
                 <span className="text-[11px] font-medium text-[#ef4444]">
-                  {filters.estadoActual === 'VENCIDO'
+                  {activeFilters.estadoActual === 'VENCIDO'
                     ? 'Filtro activo'
                     : 'Filtrar'}
                 </span>
@@ -2124,25 +2280,36 @@ export default function App() {
           </div>
 
           {/* Active Workspace View */}
-          {activeTab === 'inventario' && (
+          {(activeTab === 'inventario' || activeTab === 'piping') && (
             <EquipmentTable
               items={filteredAndSortedItems}
-              totalCount={items.length}
+              totalCount={activeSectionItems.length}
               canEdit={canEdit}
               isAdmin={isAdmin}
-              locationOptions={locationOptions}
-              filters={filters}
-              onFiltersChange={setFilters}
+              sectionMode={isPipingView ? 'PIPING' : 'MASTER'}
+              locationOptions={activeSectionLocationOptions}
+              filters={activeFilters}
+              onFiltersChange={setActiveFilters}
               sortConfig={sortConfig}
               onSortChange={handleSortChange}
               onSelectItem={handleSelectItem}
               onCreateNew={handleOpenNew}
-              onOpenImport={canEdit ? () => setShowImportModal(true) : undefined}
+              onOpenImport={
+                !isPipingView && canEdit
+                  ? () => setShowImportModal(true)
+                  : undefined
+              }
               onOpenBulkPdf={
                 canEdit ? () => setShowBulkPdfModal(true) : undefined
               }
               onOpenExport={() => setShowExportModal(true)}
               onDeleteSelected={handleDeleteMultipleItems}
+              onMoveSelected={(selected) =>
+                handleMoveSelectedSection(
+                  selected,
+                  isPipingView ? 'MASTER' : 'PIPING'
+                )
+              }
               onRequestAssign={(eq) => {
                 if (!canEdit) return;
                 setAssignModalState({ open: true, equipment: eq, person: null });
@@ -2276,21 +2443,25 @@ export default function App() {
       {/* Excel Reports Export Modal */}
       {showExportModal && (
         <ReportExportModal
-          allItems={items}
+          allItems={activeSectionItems}
           filteredItems={filteredAndSortedItems}
           personnel={personnel}
+          sectionLabel={
+            isPipingView ? 'Equipos Piping' : 'Inventario Maestro'
+          }
+          filenameSlug={isPipingView ? 'equipos_piping' : 'inventario_maestro'}
           hasActiveFilters={
-            filters.search !== '' ||
-            filters.estadoActual !== '' ||
-            filters.estadoActual2 !== '' ||
-            filters.ubicacionActual !== '' ||
-            filters.tipo !== '' ||
-            filters.marca !== '' ||
-            filters.frecuencia !== '' ||
-            filters.area !== '' ||
-            filters.contenedor !== '' ||
-            filters.soloAsignados !== 'all' ||
-            filters.disponibilidad !== 'all'
+            activeFilters.search !== '' ||
+            activeFilters.estadoActual !== '' ||
+            activeFilters.estadoActual2 !== '' ||
+            activeFilters.ubicacionActual !== '' ||
+            activeFilters.tipo !== '' ||
+            activeFilters.marca !== '' ||
+            activeFilters.frecuencia !== '' ||
+            activeFilters.area !== '' ||
+            activeFilters.contenedor !== '' ||
+            activeFilters.soloAsignados !== 'all' ||
+            activeFilters.disponibilidad !== 'all'
           }
           onClose={() => setShowExportModal(false)}
         />
