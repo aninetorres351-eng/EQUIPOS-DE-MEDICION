@@ -12,8 +12,11 @@ import {
   MapPin,
   RefreshCw,
   ScanBarcode,
+  Search,
   Trash2,
+  Undo2,
   UserCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { BarcodeScanRecord, EquipmentItem } from '../types/equipment';
@@ -51,6 +54,7 @@ interface BarcodeVerificationViewProps {
     equipment: EquipmentItem,
     newLocation: ScanDestinationLocation
   ) => Promise<{ updated: boolean; releasedFromAssignment: boolean }>;
+  onVoidScan: (record: BarcodeScanRecord) => Promise<boolean>;
   onSelectEquipment: (item: EquipmentItem) => void;
 }
 
@@ -191,9 +195,14 @@ export const BarcodeVerificationView: React.FC<
   onAddScan,
   onClearHistory,
   onUpdateEquipmentLocation,
+  onVoidScan,
   onSelectEquipment,
 }) => {
   const [scanInput, setScanInput] = useState('');
+  const [tableSearch, setTableSearch] = useState('');
+  const [tableStatusFilter, setTableStatusFilter] = useState<
+    'ALL' | 'VIGENTE' | 'POR CALIBRAR' | 'VENCIDO' | 'NOT_FOUND'
+  >('ALL');
   const [processing, setProcessing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [banner, setBanner] = useState<BannerState | null>(() => {
@@ -262,6 +271,44 @@ export const BarcodeVerificationView: React.FC<
     const notFound = scanHistory.length - uniqueVerified;
     return { uniqueVerified, updatedCount, notFound };
   }, [scanHistory]);
+
+  const rowNumberById = useMemo(() => {
+    const map = new Map<string, number>();
+    scanHistory.forEach((rec, idx) => {
+      map.set(rec.id, scanHistory.length - idx);
+    });
+    return map;
+  }, [scanHistory]);
+
+  const hasActiveTableFilter =
+    tableSearch.trim() !== '' || tableStatusFilter !== 'ALL';
+
+  const filteredScanHistory = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    return scanHistory.filter((rec) => {
+      if (tableStatusFilter === 'NOT_FOUND') {
+        if (rec.status !== 'NOT_FOUND') return false;
+      } else if (tableStatusFilter !== 'ALL') {
+        if (rec.status !== 'FOUND' || rec.estadoActual !== tableStatusFilter) {
+          return false;
+        }
+      }
+
+      if (!q) return true;
+      const fields = [
+        rec.serie,
+        rec.scannedCode,
+        rec.codigoSical,
+        rec.descripcion,
+      ];
+      return fields.some((val) => val.toLowerCase().includes(q));
+    });
+  }, [scanHistory, tableSearch, tableStatusFilter]);
+
+  const handleClearTableFilter = () => {
+    setTableSearch('');
+    setTableStatusFilter('ALL');
+  };
 
   const handleScanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1063,14 +1110,99 @@ export const BarcodeVerificationView: React.FC<
           </div>
         </div>
 
+        {scanHistory.length > 0 && (
+          <div className="px-4 py-3 bg-[#0f172a]/70 border-b border-[#334155] flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search
+                aria-hidden="true"
+                className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={tableSearch}
+                onChange={(e) => setTableSearch(e.target.value)}
+                placeholder="Buscar por Serie, Código SICAL o Descripción..."
+                aria-label="Buscar en la lista de equipos pistoleados"
+                className="w-full pl-9 pr-8 py-2 text-xs bg-[#0b1120] border border-[#334155] rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/20 transition-colors"
+              />
+              {tableSearch && (
+                <button
+                  type="button"
+                  onClick={() => setTableSearch('')}
+                  aria-label="Limpiar texto de búsqueda"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={tableStatusFilter}
+              onChange={(e) =>
+                setTableStatusFilter(
+                  e.target.value as
+                    | 'ALL'
+                    | 'VIGENTE'
+                    | 'POR CALIBRAR'
+                    | 'VENCIDO'
+                    | 'NOT_FOUND'
+                )
+              }
+              aria-label="Filtrar por estado"
+              className="px-3 py-2 text-xs font-medium bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 focus:outline-none focus:border-[#38bdf8] focus:ring-2 focus:ring-[#38bdf8]/20 cursor-pointer sm:w-48"
+            >
+              <option value="ALL">Todos los estados</option>
+              <option value="VIGENTE">Vigente</option>
+              <option value="POR CALIBRAR">Por calibrar</option>
+              <option value="VENCIDO">Vencido</option>
+              <option value="NOT_FOUND">No registrado</option>
+            </select>
+
+            {hasActiveTableFilter && (
+              <button
+                type="button"
+                onClick={handleClearTableFilter}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#0b1120] border border-[#334155] rounded-lg text-slate-200 hover:bg-[#162033] hover:border-[#38bdf8]/50 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5 text-[#38bdf8]" />
+                <span>Limpiar filtro</span>
+              </button>
+            )}
+
+            <span className="text-[11px] text-slate-400 tabular-nums whitespace-nowrap sm:ml-auto">
+              Mostrando{' '}
+              <strong className="text-slate-200">
+                {filteredScanHistory.length}
+              </strong>{' '}
+              de <strong className="text-slate-200">{scanHistory.length}</strong>
+            </span>
+          </div>
+        )}
+
         {scanHistory.length === 0 ? (
           <div className="py-10 px-6 text-center text-xs text-slate-400">
             Aún no hay equipos verificados en esta sesión. Cada lectura única
             quedará registrada aquí.
           </div>
+        ) : filteredScanHistory.length === 0 ? (
+          <div className="py-10 px-6 text-center space-y-2.5">
+            <p className="text-xs text-slate-300 font-medium">
+              No se encontraron equipos pistoleados que coincidan con el filtro
+              actual.
+            </p>
+            <button
+              type="button"
+              onClick={handleClearTableFilter}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#0b1120] border border-[#334155] rounded-lg text-[#38bdf8] hover:border-[#38bdf8]/60 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Limpiar filtro</span>
+            </button>
+          </div>
         ) : (
           <div className="overflow-x-auto grid-scroll">
-            <table className="w-full min-w-[900px] border-collapse text-left text-[13px]">
+            <table className="w-full min-w-[980px] border-collapse text-left text-[13px]">
               <thead>
                 <tr className="bg-[#0f172a] border-b border-[#334155] text-xs font-semibold text-slate-300">
                   <th className="px-3 py-2.5 whitespace-nowrap text-right w-12">
@@ -1093,12 +1225,17 @@ export const BarcodeVerificationView: React.FC<
                   <th className="px-3 py-2.5 whitespace-nowrap text-center">
                     Estado
                   </th>
+                  <th className="px-3 py-2.5 whitespace-nowrap text-center">
+                    Acción
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#334155]/60">
-                {scanHistory.map((rec, idx) => {
+                {filteredScanHistory.map((rec, idx) => {
                   const isFound = rec.status === 'FOUND';
-                  const rowNumber = scanHistory.length - idx;
+                  const rowNumber =
+                    rowNumberById.get(rec.id) ??
+                    filteredScanHistory.length - idx;
                   const eq = rec.equipmentId
                     ? itemsById.get(rec.equipmentId)
                     : undefined;
@@ -1173,6 +1310,25 @@ export const BarcodeVerificationView: React.FC<
                             NO REGISTRADO
                           </span>
                         )}
+                      </td>
+                      <td
+                        className="px-3 py-2 text-xs text-center whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const voided = await onVoidScan(rec);
+                            if (voided) {
+                              focusScannerInput();
+                            }
+                          }}
+                          title="Anular escaneo y revertir ubicación anterior"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/40 hover:bg-red-500/25 hover:border-red-400/70 transition-colors cursor-pointer"
+                        >
+                          <Undo2 className="w-3 h-3" />
+                          <span>Anular</span>
+                        </button>
                       </td>
                     </tr>
                   );

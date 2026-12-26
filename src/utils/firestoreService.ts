@@ -1328,6 +1328,45 @@ export async function updateEquipmentLocationOnScanInFirestore(
   }
 }
 
+export async function revertEquipmentOnScanVoidInFirestore(params: {
+  id: string;
+  previousLocation: string;
+  nextEstado2: string;
+  restoreCustodian?: {
+    nombreApellido: string;
+    dni: string;
+  };
+}): Promise<void> {
+  const safeId = sanitizeDocId(params.id, 'eq');
+  const path = `workspaces/${WORKSPACE_ID}/equipment/${safeId}`;
+  const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+  const rawPrev = String(params.previousLocation || '').trim();
+  const resolvedLocation =
+    rawPrev === '' || rawPrev.toUpperCase() === 'SIN UBICACIÓN'
+      ? ''
+      : validUbicacion(rawPrev);
+
+  const patch: Record<string, unknown> = {
+    ubicacionActual: resolvedLocation,
+    estadoActual2: clampStr(params.nextEstado2, BLUEPRINT_MAX.estadoActual2),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (params.restoreCustodian) {
+    patch.nombreApellido = clampUtf8(
+      params.restoreCustodian.nombreApellido,
+      BLUEPRINT_MAX.nombreApellido
+    );
+    patch.dni = clampUtf8(params.restoreCustodian.dni, BLUEPRINT_MAX.dni);
+  }
+
+  try {
+    await updateDoc(ref, patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function savePersonnelToFirestore(
   person: PersonnelMember,
   isNew: boolean,
@@ -2292,6 +2331,20 @@ export async function deleteBarcodeScanByEquipmentIdFromFirestore(
     if (!snap.exists()) return false;
     await deleteDoc(ref);
     return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteBarcodeScanByIdFromFirestore(
+  scanId: string
+): Promise<void> {
+  if (!scanId.trim()) return;
+  const safeId = sanitizeDocId(scanId, 'scan');
+  const path = `workspaces/${WORKSPACE_ID}/barcodeScans/${safeId}`;
+  const ref = doc(db, 'workspaces', WORKSPACE_ID, 'barcodeScans', safeId);
+  try {
+    await deleteDoc(ref);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

@@ -80,6 +80,7 @@ import {
   BarcodeScanRecord,
   EquipmentItem,
   EquipmentSection,
+  EstadoActual,
   FilterState,
   PersonnelMember,
   SortConfig,
@@ -107,6 +108,7 @@ import {
   clearAuditLogsInFirestore,
   clearBarcodeScansInFirestore,
   deleteBarcodeScanByEquipmentIdFromFirestore,
+  deleteBarcodeScanByIdFromFirestore,
   deleteEquipmentFromFirestore,
   deleteMultipleEquipmentFromFirestore,
   deletePersonnelFromFirestore,
@@ -118,6 +120,7 @@ import {
   moveEquipmentSectionInFirestore,
   rejectAccessRequest,
   removeAuthorizedMember,
+  revertEquipmentOnScanVoidInFirestore,
   sanitizeDocId,
   saveBarcodeScanToFirestore,
   saveEquipmentToFirestore,
@@ -2033,6 +2036,124 @@ export default function App() {
     return { updated: true, releasedFromAssignment: wasAssigned };
   };
 
+  const handleVoidBarcodeScan = async (
+    record: BarcodeScanRecord
+  ): Promise<boolean> => {
+    const isFound = record.status === 'FOUND' && Boolean(record.equipmentId);
+    const shouldRevertEquipment = isFound && Boolean(record.locationUpdated);
+    const prevLocDisplay = record.ubicacionAnterior || 'SIN UBICACIÓN';
+    const refLabel = isFound
+      ? record.serie.trim() || record.codigoSical.trim() || record.scannedCode
+      : record.scannedCode;
+
+    return requestActionConfirmation({
+      variant: 'danger',
+      badgeLabel: 'Anular Escaneo',
+      title: '¿Anular este escaneo y revertir el equipo a su estado anterior?',
+      detail: shouldRevertEquipment
+        ? `Se devolverá el equipo "${record.descripcion || refLabel}" a su ubicación anterior (${prevLocDisplay}) en Firestore y se eliminará este registro de la sesión compartida para que pueda volver a pistolearse.`
+        : isFound
+          ? `Se eliminará este registro de la lista compartida para que el equipo pueda volver a pistolearse. Su ubicación en el inventario no había sido modificada por este escaneo.`
+          : `Se eliminará el código no registrado "${record.scannedCode}" de la lista compartida de la sesión actual.`,
+      meta: [
+        {
+          label: isFound ? 'Serie' : 'Código escaneado',
+          value: refLabel,
+          mono: true,
+        },
+        ...(isFound
+          ? [
+              {
+                label: 'Código SICAL',
+                value: record.codigoSical || '—',
+                mono: true,
+              },
+              {
+                label: 'Ubicación anterior',
+                value: prevLocDisplay,
+              },
+              {
+                label: 'Ubicación tras escaneo',
+                value: record.ubicacionNueva || '—',
+              },
+            ]
+          : []),
+      ],
+      confirmLabel: 'Anular escaneo',
+      submittingLabel: 'Anulando...',
+      execute: async () => {
+        if (shouldRevertEquipment && record.equipmentId) {
+          const liveEq = items.find((i) => i.id === record.equipmentId);
+          const prevLocRaw =
+            record.ubicacionAnterior.trim().toUpperCase() === 'SIN UBICACIÓN'
+              ? ''
+              : record.ubicacionAnterior.trim();
+          const estadoActualBase: EstadoActual =
+            liveEq?.estadoActual ||
+            (record.estadoActual === 'VIGENTE' ||
+            record.estadoActual === 'POR CALIBRAR' ||
+            record.estadoActual === 'VENCIDO'
+              ? record.estadoActual
+              : 'VIGENTE');
+          const nextEstado2 = inferEstado2(estadoActualBase, prevLocRaw);
+          const restoreCustodian =
+            record.releasedFromAssignment &&
+            (record.previousResponsable || record.previousDni)
+              ? {
+                  nombreApellido: record.previousResponsable || '',
+                  dni: record.previousDni || '',
+                }
+              : undefined;
+
+          const revertedOk = await runCloudWrite(
+            'revertir el equipo a su ubicación anterior',
+            revertEquipmentOnScanVoidInFirestore({
+              id: record.equipmentId,
+              previousLocation: record.ubicacionAnterior,
+              nextEstado2,
+              restoreCustodian,
+            })
+          );
+          if (!revertedOk) return false;
+
+          recordAudit({
+            action: restoreCustodian ? 'ASIGNACION' : 'EDICION',
+            equipmentId: record.equipmentId,
+            codigoSical: record.codigoSical,
+            equipmentDescription: record.descripcion,
+            equipmentSerie: record.serie,
+            custodianName: restoreCustodian?.nombreApellido,
+            custodianDni: restoreCustodian?.dni,
+            details: `Escaneo anulado en Verificación / Pistoleo: ubicación revertida de ${record.ubicacionNueva || '—'} a ${prevLocDisplay}${
+              restoreCustodian
+                ? ` y custodio restaurado (${restoreCustodian.nombreApellido || restoreCustodian.dni})`
+                : ''
+            }`,
+          });
+        }
+
+        const deletedOk = await runCloudWrite(
+          'eliminar el registro de la lista de pistoleo',
+          deleteBarcodeScanByIdFromFirestore(record.id)
+        );
+        if (!deletedOk) return false;
+
+        const nextHistory = scanHistoryRef.current.filter(
+          (r) => r.id !== record.id
+        );
+        scanHistoryRef.current = nextHistory;
+        setScanHistory(nextHistory);
+
+        showToast(
+          shouldRevertEquipment
+            ? `Escaneo anulado: equipo ${refLabel} revertido a ${prevLocDisplay}`
+            : `Registro ${refLabel} eliminado de la lista de pistoleo`
+        );
+        return true;
+      },
+    });
+  };
+
   const handleClearScanHistoryWithConfirm = async (): Promise<boolean> => {
     const uniqueCount = scanHistory.filter((r) => r.status === 'FOUND').length;
     return requestActionConfirmation({
@@ -2668,6 +2789,7 @@ export default function App() {
               onAddScan={handleAddBarcodeScan}
               onClearHistory={handleClearScanHistoryWithConfirm}
               onUpdateEquipmentLocation={handleScanLocationUpdate}
+              onVoidScan={handleVoidBarcodeScan}
               onSelectEquipment={handleSelectItem}
             />
           )}
