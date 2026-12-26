@@ -44,6 +44,7 @@ import { AuthGate } from './components/AuthGate';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import {
   BarcodeVerificationView,
+  SCAN_DESTINATION_OPTIONS,
   ScanDestinationLocation,
 } from './components/BarcodeVerificationView';
 import { BulkPdfUploadModal } from './components/BulkPdfUploadModal';
@@ -62,6 +63,8 @@ import { TeamAccessModal } from './components/TeamAccessModal';
 import {
   ConfirmActionModal,
   ConfirmDialogRequest,
+  FloatingToastItem,
+  FloatingToasts,
   ToastMetaItem,
   ToastVariant,
 } from './components/ToastNotifications';
@@ -138,6 +141,64 @@ const LEGACY_STORAGE_KEYS = [
 ];
 const LOCAL_PERSONNEL_KEY = 'control_equipos_personal_v3';
 const CLOUD_MIGRATED_KEY = 'sepcon_cloud_migrated_v1';
+const SCAN_HISTORY_STORAGE_KEY = 'sepcon_scan_history_v1';
+const SCAN_DESTINATION_STORAGE_KEY = 'sepcon_scan_destination_v1';
+const SCAN_AUTO_UPDATE_STORAGE_KEY = 'sepcon_scan_auto_update_v1';
+
+function loadStoredScanHistory(): BarcodeScanRecord[] {
+  try {
+    const raw = localStorage.getItem(SCAN_HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (r): r is BarcodeScanRecord =>
+        typeof r === 'object' &&
+        r !== null &&
+        typeof (r as BarcodeScanRecord).id === 'string' &&
+        typeof (r as BarcodeScanRecord).scannedCode === 'string' &&
+        typeof (r as BarcodeScanRecord).scannedAtIso === 'string' &&
+        ((r as BarcodeScanRecord).status === 'FOUND' ||
+          (r as BarcodeScanRecord).status === 'NOT_FOUND')
+    );
+  } catch {
+    return [];
+  }
+}
+
+function loadStoredScanDestination(): ScanDestinationLocation {
+  try {
+    const raw = localStorage.getItem(SCAN_DESTINATION_STORAGE_KEY);
+    if (
+      raw &&
+      (SCAN_DESTINATION_OPTIONS as readonly string[]).includes(raw)
+    ) {
+      return raw as ScanDestinationLocation;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'ALMACEN';
+}
+
+function loadStoredScanAutoUpdate(): boolean {
+  try {
+    const raw = localStorage.getItem(SCAN_AUTO_UPDATE_STORAGE_KEY);
+    if (raw === 'false') return false;
+    if (raw === 'true') return true;
+  } catch {
+    // Ignore storage access errors
+  }
+  return true;
+}
+
+function isEquipmentAssignedState(eq: EquipmentItem): boolean {
+  return (
+    eq.ubicacionActual.trim().toUpperCase() === 'ASIGNADO' ||
+    eq.dni.trim() !== '' ||
+    eq.nombreApellido.trim() !== ''
+  );
+}
 
 const INITIAL_FILTERS: FilterState = {
   search: '',
@@ -343,10 +404,17 @@ export default function App() {
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [pipingFilters, setPipingFilters] =
     useState<FilterState>(INITIAL_FILTERS);
-  const [scanHistory, setScanHistory] = useState<BarcodeScanRecord[]>([]);
+  const [scanHistory, setScanHistory] = useState<BarcodeScanRecord[]>(() =>
+    loadStoredScanHistory()
+  );
   const [scanDestination, setScanDestination] =
-    useState<ScanDestinationLocation>('ALMACEN');
-  const [scanAutoUpdate, setScanAutoUpdate] = useState<boolean>(true);
+    useState<ScanDestinationLocation>(() => loadStoredScanDestination());
+  const [scanAutoUpdate, setScanAutoUpdate] = useState<boolean>(() =>
+    loadStoredScanAutoUpdate()
+  );
+  const scanHistoryRef = useRef<BarcodeScanRecord[]>(scanHistory);
+  const [toasts, setToasts] = useState<FloatingToastItem[]>([]);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
   const [sortConfig, setSortConfig] = useState<SortConfig>({
     key: 'indice',
     direction: 'asc',
@@ -374,6 +442,135 @@ export default function App() {
   } | null>(null);
   const [confirmRequest, setConfirmRequest] =
     useState<ConfirmDialogRequest | null>(null);
+
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const showToast = useCallback(
+    (message: string) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev.slice(-3), { id, message }]);
+      const timer = window.setTimeout(() => {
+        toastTimersRef.current.delete(id);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 5000);
+      toastTimersRef.current.set(id, timer);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    scanHistoryRef.current = scanHistory;
+    try {
+      localStorage.setItem(
+        SCAN_HISTORY_STORAGE_KEY,
+        JSON.stringify(scanHistory)
+      );
+    } catch {
+      // Ignore storage quota or privacy-mode errors
+    }
+  }, [scanHistory]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCAN_DESTINATION_STORAGE_KEY, scanDestination);
+    } catch {
+      // Ignore storage quota or privacy-mode errors
+    }
+  }, [scanDestination]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SCAN_AUTO_UPDATE_STORAGE_KEY,
+        String(scanAutoUpdate)
+      );
+    } catch {
+      // Ignore storage quota or privacy-mode errors
+    }
+  }, [scanAutoUpdate]);
+
+  const removeAssignedFromScanHistory = useCallback(
+    (equipment: EquipmentItem) => {
+      const existsInSession = scanHistoryRef.current.some(
+        (r) => r.status === 'FOUND' && r.equipmentId === equipment.id
+      );
+      if (!existsInSession) return;
+      const nextHistory = scanHistoryRef.current.filter(
+        (r) => !(r.status === 'FOUND' && r.equipmentId === equipment.id)
+      );
+      scanHistoryRef.current = nextHistory;
+      setScanHistory(nextHistory);
+      const serieLabel =
+        equipment.serie.trim() || equipment.codigoSical.trim() || 'S/N';
+      showToast(
+        `Equipo ${serieLabel} retirado de la lista de pistoleo por asignación`
+      );
+    },
+    [showToast]
+  );
+
+  // Also evict items from the persisted scan session when a real-time Firestore
+  // update reflects that the equipment was assigned from another session/device.
+  useEffect(() => {
+    if (!equipmentSynced || scanHistory.length === 0 || items.length === 0) {
+      return;
+    }
+    const nowMs = Date.now();
+    const byId = new Map<string, EquipmentItem>();
+    items.forEach((eq) => byId.set(eq.id, eq));
+
+    const toRemove: { id: string; label: string }[] = [];
+    for (const r of scanHistory) {
+      if (r.status !== 'FOUND' || !r.equipmentId) continue;
+      const eq = byId.get(r.equipmentId);
+      if (!eq || !isEquipmentAssignedState(eq)) continue;
+
+      // Skip items that were already assigned and only inspected with auto-update off
+      const scannedWhileAlreadyAssigned =
+        !r.locationUpdated &&
+        (r.responsable.trim() !== '' ||
+          r.dniResponsable.trim() !== '' ||
+          r.ubicacionActual.trim().toUpperCase() === 'ASIGNADO');
+      if (scannedWhileAlreadyAssigned) continue;
+
+      // Brief grace window after scanning to avoid transient snapshot races
+      const scannedMs = Date.parse(r.scannedAtIso);
+      if (!Number.isNaN(scannedMs) && nowMs - scannedMs < 4000) continue;
+
+      toRemove.push({
+        id: r.equipmentId,
+        label: eq.serie.trim() || eq.codigoSical.trim() || 'S/N',
+      });
+    }
+
+    if (toRemove.length === 0) return;
+    const removeIds = new Set(toRemove.map((t) => t.id));
+    const nextHistory = scanHistory.filter(
+      (r) => !(r.status === 'FOUND' && r.equipmentId && removeIds.has(r.equipmentId))
+    );
+    scanHistoryRef.current = nextHistory;
+    setScanHistory(nextHistory);
+    toRemove.forEach((t) => {
+      showToast(
+        `Equipo ${t.label} retirado de la lista de pistoleo por asignación`
+      );
+    });
+  }, [equipmentSynced, items, scanHistory, showToast]);
 
   const requestActionConfirmation = useCallback(
     (params: {
@@ -1007,6 +1204,15 @@ export default function App() {
         });
       }
 
+      if (
+        !creatingNew &&
+        (change?.action === 'ASIGNACION' ||
+          (isEquipmentAssignedState(saved) &&
+            (!prev || !isEquipmentAssignedState(prev))))
+      ) {
+        removeAssignedFromScanHistory(saved);
+      }
+
       setDrawerItem(null);
       return true;
     };
@@ -1104,6 +1310,12 @@ export default function App() {
           details: change.details,
         });
       }
+    }
+    if (
+      isEquipmentAssignedState(updated) &&
+      (!prev || !isEquipmentAssignedState(prev))
+    ) {
+      removeAssignedFromScanHistory(updated);
     }
   };
 
@@ -1666,6 +1878,10 @@ export default function App() {
             assignee.area || '—'
           }) · Ubicación: ${finalUbicacion} · Fecha: ${fechaAsignacion || '—'}`,
         });
+
+        if (isEquipmentAssignedState(updated)) {
+          removeAssignedFromScanHistory(updated);
+        }
 
         if (
           assignee.saveToPersonnel &&
@@ -2665,6 +2881,7 @@ export default function App() {
       )}
 
       <ConfirmActionModal request={confirmRequest} />
+      <FloatingToasts toasts={toasts} onDismiss={dismissToast} />
       <OfflineIndicator />
     </div>
   );

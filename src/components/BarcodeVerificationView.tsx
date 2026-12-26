@@ -218,6 +218,25 @@ export const BarcodeVerificationView: React.FC<
     focusScannerInput();
   }, []);
 
+  useEffect(() => {
+    setBanner((prev) => {
+      if (!prev) return null;
+      if (
+        prev.kind === 'FOUND' &&
+        !scanHistory.some((r) => r.id === prev.record.id)
+      ) {
+        return null;
+      }
+      if (
+        prev.kind === 'DUPLICATE' &&
+        !scanHistory.some((r) => r.id === prev.firstRecord.id)
+      ) {
+        return null;
+      }
+      return prev;
+    });
+  }, [scanHistory]);
+
   const itemsById = useMemo(() => {
     const map = new Map<string, EquipmentItem>();
     items.forEach((eq) => map.set(eq.id, eq));

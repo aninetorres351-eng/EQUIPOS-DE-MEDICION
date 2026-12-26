@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   CornerDownLeft,
+  Info,
   Loader2,
   PackagePlus,
   RefreshCw,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { LmtvShieldIcon } from './LmtvLogo';
 
@@ -331,3 +333,52 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
     </div>
   );
 };
+
+export interface FloatingToastItem {
+  id: string;
+  message: string;
+}
+
+interface FloatingToastsProps {
+  toasts: FloatingToastItem[];
+  onDismiss: (id: string) => void;
+}
+
+export const FloatingToasts: React.FC<FloatingToastsProps> = ({
+  toasts,
+  onDismiss,
+}) => {
+  if (toasts.length === 0) return null;
+
+  return (
+    <div
+      className="fixed bottom-5 right-5 z-[110] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"
+      aria-live="polite"
+      aria-atomic="false"
+    >
+      {toasts.map((toast) => (
+        <div
+          key={toast.id}
+          role="status"
+          className="toast-enter pointer-events-auto flex items-start gap-3 rounded-xl bg-[#0f172a]/95 backdrop-blur-sm border border-amber-400/60 shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65)] px-4 py-3 text-slate-100"
+        >
+          <div className="mt-0.5 shrink-0 w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
+            <Info className="w-4 h-4 text-amber-300" />
+          </div>
+          <p className="flex-1 text-sm font-medium leading-snug text-slate-100 break-words">
+            {toast.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => onDismiss(toast.id)}
+            aria-label="Cerrar notificación"
+            className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+};
+
