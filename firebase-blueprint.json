@@ -530,6 +530,66 @@
         "createdByUid",
         "createdAt"
       ]
+    },
+    "BarcodeScan": {
+      "title": "BarcodeScan",
+      "description": "Shared real-time barcode verification / pistoleo session record inside a workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scannedAtIso": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "scannedCode": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["FOUND", "NOT_FOUND"] },
+        "matchedBy": { "type": "string", "enum": ["SERIE", "SICAL"] },
+        "equipmentId": { "type": "string", "maxLength": 128 },
+        "seccion": { "type": "string", "enum": ["MASTER", "PIPING"] },
+        "codigoSical": { "type": "string", "maxLength": 120 },
+        "serie": { "type": "string", "maxLength": 120 },
+        "descripcion": { "type": "string", "maxLength": 300 },
+        "marca": { "type": "string", "maxLength": 120 },
+        "modelo": { "type": "string", "maxLength": 120 },
+        "ubicacionActual": { "type": "string", "maxLength": 120 },
+        "ubicacionAnterior": { "type": "string", "maxLength": 120 },
+        "ubicacionNueva": { "type": "string", "maxLength": 120 },
+        "locationUpdated": { "type": "boolean" },
+        "alreadyAtDestination": { "type": "boolean" },
+        "releasedFromAssignment": { "type": "boolean" },
+        "estadoActual": { "type": "string", "enum": ["", "VIGENTE", "POR CALIBRAR", "VENCIDO"] },
+        "vencimientoCalibracion": { "type": "string", "maxLength": 20 },
+        "responsable": { "type": "string", "maxLength": 200 },
+        "dniResponsable": { "type": "string", "maxLength": 30 },
+        "previousResponsable": { "type": "string", "maxLength": 200 },
+        "previousDni": { "type": "string", "maxLength": 30 },
+        "matchCount": { "type": "number" },
+        "scannedByUid": { "type": "string", "maxLength": 128 },
+        "scannedByEmail": { "type": "string", "maxLength": 254 },
+        "scannedByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "scannedAtIso",
+        "scannedCode",
+        "status",
+        "codigoSical",
+        "serie",
+        "descripcion",
+        "marca",
+        "modelo",
+        "ubicacionActual",
+        "ubicacionAnterior",
+        "ubicacionNueva",
+        "estadoActual",
+        "vencimientoCalibracion",
+        "responsable",
+        "dniResponsable",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -560,6 +620,10 @@
     "/workspaces/{workspaceId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable movement audit history for equipment operations"
+    },
+    "/workspaces/{workspaceId}/barcodeScans/{scanId}": {
+      "schema": { "$ref": "#/entities/BarcodeScan" },
+      "description": "Shared real-time barcode verification / pistoleo list synced across all devices"
     },
     "/workspaces/{workspaceId}/equipment/{equipmentId}/certificates/{certId}": {
       "schema": { "$ref": "#/entities/EquipmentCertificateDoc" },

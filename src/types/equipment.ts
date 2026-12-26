@@ -177,4 +177,6 @@ export interface BarcodeScanRecord {
   previousDni?: string;
   duplicateInSession?: boolean;
   matchCount?: number;
+  scannedByEmail?: string;
+  scannedByName?: string;
 }

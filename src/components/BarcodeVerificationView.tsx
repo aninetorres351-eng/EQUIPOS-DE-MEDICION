@@ -42,7 +42,10 @@ interface BarcodeVerificationViewProps {
   autoUpdateLocation: boolean;
   onDestinationChange: (next: ScanDestinationLocation) => void;
   onAutoUpdateChange: (next: boolean) => void;
-  onAddScan: (record: BarcodeScanRecord) => void;
+  onCheckExistingScan: (equipmentId: string) => Promise<BarcodeScanRecord | null>;
+  onAddScan: (
+    record: BarcodeScanRecord
+  ) => Promise<{ created: boolean; existing?: BarcodeScanRecord }>;
   onClearHistory: () => Promise<boolean>;
   onUpdateEquipmentLocation: (
     equipment: EquipmentItem,
@@ -184,6 +187,7 @@ export const BarcodeVerificationView: React.FC<
   autoUpdateLocation,
   onDestinationChange,
   onAutoUpdateChange,
+  onCheckExistingScan,
   onAddScan,
   onClearHistory,
   onUpdateEquipmentLocation,
@@ -221,17 +225,25 @@ export const BarcodeVerificationView: React.FC<
   useEffect(() => {
     setBanner((prev) => {
       if (!prev) return null;
-      if (
-        prev.kind === 'FOUND' &&
-        !scanHistory.some((r) => r.id === prev.record.id)
-      ) {
-        return null;
+      if (prev.kind === 'FOUND') {
+        const stillExists = prev.record.equipmentId
+          ? scanHistory.some(
+              (r) =>
+                r.status === 'FOUND' &&
+                r.equipmentId === prev.record.equipmentId
+            )
+          : scanHistory.some((r) => r.id === prev.record.id);
+        return stillExists ? prev : null;
       }
-      if (
-        prev.kind === 'DUPLICATE' &&
-        !scanHistory.some((r) => r.id === prev.firstRecord.id)
-      ) {
-        return null;
+      if (prev.kind === 'DUPLICATE') {
+        const stillExists = prev.firstRecord.equipmentId
+          ? scanHistory.some(
+              (r) =>
+                r.status === 'FOUND' &&
+                r.equipmentId === prev.firstRecord.equipmentId
+            )
+          : scanHistory.some((r) => r.id === prev.firstRecord.id);
+        return stillExists ? prev : null;
       }
       return prev;
     });
@@ -304,12 +316,32 @@ export const BarcodeVerificationView: React.FC<
         responsable: '',
         dniResponsable: '',
       };
-      // Only add unregistered code once to avoid cluttering session table
+      // Only add unregistered code once to avoid cluttering shared session table
       const alreadyUnregistered = scanHistory.some(
         (r) => r.status === 'NOT_FOUND' && codesMatch(r.scannedCode, cleaned)
       );
       if (!alreadyUnregistered) {
-        onAddScan(notFoundRecord);
+        setProcessing(true);
+        try {
+          await onAddScan(notFoundRecord);
+        } catch (err) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'No se pudo guardar el código en la lista compartida.';
+          setBanner({
+            kind: 'ERROR',
+            bannerId,
+            scannedCode: cleaned,
+            attemptedAtIso: nowIso,
+            message,
+          });
+          setProcessing(false);
+          focusScannerInput();
+          return;
+        } finally {
+          setProcessing(false);
+        }
       }
       setBanner({
         kind: 'NOT_FOUND',
@@ -339,7 +371,8 @@ export const BarcodeVerificationView: React.FC<
       return;
     }
 
-    // 4. First time scanned in session — optionally update location in Firestore
+    // 4. First time scanned locally — double check remotely in Firestore before
+    // updating equipment location so two computers cannot double-count or overwrite.
     const previousLocation = eq.ubicacionActual || 'SIN UBICACIÓN';
     const wasAssigned =
       eq.dni.trim() !== '' || eq.nombreApellido.trim() !== '';
@@ -348,69 +381,89 @@ export const BarcodeVerificationView: React.FC<
     let alreadyAtDestination = false;
     let releasedFromAssignment = false;
 
-    if (autoUpdateLocation) {
-      setProcessing(true);
-      try {
+    setProcessing(true);
+    try {
+      const existingRemote = await onCheckExistingScan(eq.id);
+      if (existingRemote) {
+        setBanner({
+          kind: 'DUPLICATE',
+          bannerId,
+          scannedCode: cleaned,
+          attemptedAtIso: nowIso,
+          firstRecord: existingRemote,
+        });
+        return;
+      }
+
+      if (autoUpdateLocation) {
         const res = await onUpdateEquipmentLocation(eq, destinationLocation);
         newLocation = destinationLocation;
         locationUpdated = res.updated;
         alreadyAtDestination = !res.updated;
         releasedFromAssignment = res.releasedFromAssignment;
-      } catch (err) {
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'No se pudo actualizar la ubicación en la base de datos.';
+      }
+
+      const record: BarcodeScanRecord = {
+        id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        scannedAtIso: nowIso,
+        scannedCode: cleaned,
+        status: 'FOUND',
+        matchedBy: matchResult.matchedBy,
+        equipmentId: eq.id,
+        seccion: eq.seccion === 'PIPING' ? 'PIPING' : 'MASTER',
+        codigoSical: eq.codigoSical,
+        serie: eq.serie,
+        descripcion: eq.descripcion,
+        marca: eq.marca,
+        modelo: eq.modelo,
+        ubicacionActual: newLocation,
+        ubicacionAnterior: previousLocation,
+        ubicacionNueva: newLocation,
+        locationUpdated,
+        alreadyAtDestination,
+        releasedFromAssignment,
+        estadoActual: eq.estadoActual,
+        vencimientoCalibracion: eq.vencimientoCalibracion,
+        responsable: releasedFromAssignment ? '' : eq.nombreApellido,
+        dniResponsable: releasedFromAssignment ? '' : eq.dni,
+        previousResponsable: wasAssigned ? eq.nombreApellido : undefined,
+        previousDni: wasAssigned ? eq.dni : undefined,
+        matchCount: matchResult.matches.length,
+      };
+
+      const saveResult = await onAddScan(record);
+      if (!saveResult.created && saveResult.existing) {
         setBanner({
-          kind: 'ERROR',
+          kind: 'DUPLICATE',
           bannerId,
           scannedCode: cleaned,
           attemptedAtIso: nowIso,
-          message,
+          firstRecord: saveResult.existing,
         });
-        setProcessing(false);
-        focusScannerInput();
         return;
-      } finally {
-        setProcessing(false);
       }
+
+      setBanner({
+        kind: 'FOUND',
+        bannerId,
+        record,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo procesar el escaneo en la base de datos.';
+      setBanner({
+        kind: 'ERROR',
+        bannerId,
+        scannedCode: cleaned,
+        attemptedAtIso: nowIso,
+        message,
+      });
+    } finally {
+      setProcessing(false);
+      focusScannerInput();
     }
-
-    const record: BarcodeScanRecord = {
-      id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      scannedAtIso: nowIso,
-      scannedCode: cleaned,
-      status: 'FOUND',
-      matchedBy: matchResult.matchedBy,
-      equipmentId: eq.id,
-      seccion: eq.seccion === 'PIPING' ? 'PIPING' : 'MASTER',
-      codigoSical: eq.codigoSical,
-      serie: eq.serie,
-      descripcion: eq.descripcion,
-      marca: eq.marca,
-      modelo: eq.modelo,
-      ubicacionActual: newLocation,
-      ubicacionAnterior: previousLocation,
-      ubicacionNueva: newLocation,
-      locationUpdated,
-      alreadyAtDestination,
-      releasedFromAssignment,
-      estadoActual: eq.estadoActual,
-      vencimientoCalibracion: eq.vencimientoCalibracion,
-      responsable: releasedFromAssignment ? '' : eq.nombreApellido,
-      dniResponsable: releasedFromAssignment ? '' : eq.dni,
-      previousResponsable: wasAssigned ? eq.nombreApellido : undefined,
-      previousDni: wasAssigned ? eq.dni : undefined,
-      matchCount: matchResult.matches.length,
-    };
-
-    onAddScan(record);
-    setBanner({
-      kind: 'FOUND',
-      bannerId,
-      record,
-    });
-    focusScannerInput();
   };
 
   const handleClearClick = async () => {

@@ -10,6 +10,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Unsubscribe,
@@ -21,6 +22,7 @@ import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AuditAction,
   AuditLogEntry,
+  BarcodeScanRecord,
   EquipmentCertificate,
   EquipmentItem,
   EquipmentSection,
@@ -72,6 +74,7 @@ export const BLUEPRINT_MAX = {
   equipmentId: 128,
   auditDetails: 1000,
   timestampIso: 40,
+  scannedCode: 160,
 } as const;
 
 export type TeamRole = 'ADMIN' | 'EDITOR' | 'VIEWER';
@@ -2009,6 +2012,314 @@ export async function clearAuditLogsInFirestore(
       refsById.set(
         safeId,
         doc(db, 'workspaces', WORKSPACE_ID, 'auditLogs', safeId)
+      );
+    }
+  });
+
+  if (refsById.size === 0) return;
+
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  refsById.forEach((ref) => {
+    ops.push((b) => b.delete(ref));
+  });
+
+  await commitInChunks(ops, path, OperationType.DELETE);
+}
+
+// ============================================================================
+// Shared Real-Time Barcode Verification / Pistoleo Session (Firestore)
+// ============================================================================
+
+export function barcodeScanDocIdForEquipment(equipmentId: string): string {
+  return sanitizeDocId(`scan-eq-${equipmentId}`, 'scan-eq');
+}
+
+export function barcodeScanDocIdForNotFound(rawCode: string): string {
+  const compact = rawCode
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '');
+  return sanitizeDocId(`scan-nf-${compact || 'unknown'}`, 'scan-nf');
+}
+
+function parseBarcodeScanDoc(
+  id: string,
+  data: Record<string, unknown>
+): BarcodeScanRecord {
+  const status = data.status === 'NOT_FOUND' ? 'NOT_FOUND' : 'FOUND';
+  const rawEstado = String(data.estadoActual || '');
+  const estadoActual: EstadoActual | '' =
+    rawEstado === 'VIGENTE' ||
+    rawEstado === 'POR CALIBRAR' ||
+    rawEstado === 'VENCIDO'
+      ? rawEstado
+      : '';
+  const seccion: EquipmentSection | undefined =
+    data.seccion === 'PIPING'
+      ? 'PIPING'
+      : data.seccion === 'MASTER'
+        ? 'MASTER'
+        : undefined;
+  const matchedBy =
+    data.matchedBy === 'SERIE' || data.matchedBy === 'SICAL'
+      ? data.matchedBy
+      : undefined;
+
+  return {
+    id,
+    scannedAtIso: String(data.scannedAtIso || ''),
+    scannedCode: String(data.scannedCode || ''),
+    status,
+    ...(matchedBy ? { matchedBy } : {}),
+    ...(typeof data.equipmentId === 'string' && data.equipmentId
+      ? { equipmentId: data.equipmentId }
+      : {}),
+    ...(seccion ? { seccion } : {}),
+    codigoSical: String(data.codigoSical || ''),
+    serie: String(data.serie || ''),
+    descripcion: String(data.descripcion || ''),
+    marca: String(data.marca || ''),
+    modelo: String(data.modelo || ''),
+    ubicacionActual: String(data.ubicacionActual || ''),
+    ubicacionAnterior: String(data.ubicacionAnterior || ''),
+    ubicacionNueva: String(data.ubicacionNueva || ''),
+    ...(typeof data.locationUpdated === 'boolean'
+      ? { locationUpdated: data.locationUpdated }
+      : {}),
+    ...(typeof data.alreadyAtDestination === 'boolean'
+      ? { alreadyAtDestination: data.alreadyAtDestination }
+      : {}),
+    ...(typeof data.releasedFromAssignment === 'boolean'
+      ? { releasedFromAssignment: data.releasedFromAssignment }
+      : {}),
+    estadoActual,
+    vencimientoCalibracion: String(data.vencimientoCalibracion || ''),
+    responsable: String(data.responsable || ''),
+    dniResponsable: String(data.dniResponsable || ''),
+    ...(typeof data.previousResponsable === 'string' && data.previousResponsable
+      ? { previousResponsable: data.previousResponsable }
+      : {}),
+    ...(typeof data.previousDni === 'string' && data.previousDni
+      ? { previousDni: data.previousDni }
+      : {}),
+    ...(typeof data.matchCount === 'number'
+      ? { matchCount: data.matchCount }
+      : {}),
+    ...(typeof data.scannedByEmail === 'string' && data.scannedByEmail
+      ? { scannedByEmail: data.scannedByEmail }
+      : {}),
+    ...(typeof data.scannedByName === 'string' && data.scannedByName
+      ? { scannedByName: data.scannedByName }
+      : {}),
+  };
+}
+
+export function subscribeToBarcodeScans(
+  onUpdate: (records: BarcodeScanRecord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = `workspaces/${WORKSPACE_ID}/barcodeScans`;
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'barcodeScans');
+  const q = query(colRef, where('workspaceId', '==', WORKSPACE_ID));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) =>
+        parseBarcodeScanDoc(d.id, d.data() as Record<string, unknown>)
+      );
+      list.sort((a, b) => b.scannedAtIso.localeCompare(a.scannedAtIso));
+      onUpdate(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    }
+  );
+}
+
+export async function getBarcodeScanByEquipmentId(
+  equipmentId: string
+): Promise<BarcodeScanRecord | null> {
+  if (!equipmentId.trim()) return null;
+  const docId = barcodeScanDocIdForEquipment(equipmentId);
+  const path = `workspaces/${WORKSPACE_ID}/barcodeScans/${docId}`;
+  try {
+    const ref = doc(db, 'workspaces', WORKSPACE_ID, 'barcodeScans', docId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    return parseBarcodeScanDoc(snap.id, snap.data() as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveBarcodeScanToFirestore(
+  record: BarcodeScanRecord,
+  actor?: { uid?: string; email?: string | null; displayName?: string | null }
+): Promise<{ created: boolean; existing?: BarcodeScanRecord }> {
+  const docId =
+    record.status === 'FOUND' && record.equipmentId
+      ? barcodeScanDocIdForEquipment(record.equipmentId)
+      : barcodeScanDocIdForNotFound(record.scannedCode);
+  const path = `workspaces/${WORKSPACE_ID}/barcodeScans/${docId}`;
+  const ref = doc(db, 'workspaces', WORKSPACE_ID, 'barcodeScans', docId);
+
+  const payload: Record<string, unknown> = {
+    workspaceId: WORKSPACE_ID,
+    scannedAtIso: clampUtf8(
+      record.scannedAtIso || new Date().toISOString(),
+      BLUEPRINT_MAX.timestampIso
+    ),
+    scannedCode: clampUtf8(
+      record.scannedCode || 'SIN-CODIGO',
+      BLUEPRINT_MAX.scannedCode
+    ),
+    status: record.status === 'NOT_FOUND' ? 'NOT_FOUND' : 'FOUND',
+    codigoSical: clampUtf8(record.codigoSical, BLUEPRINT_MAX.codigoSical),
+    serie: clampUtf8(record.serie, BLUEPRINT_MAX.serie),
+    descripcion: clampUtf8(record.descripcion, BLUEPRINT_MAX.descripcion),
+    marca: clampUtf8(record.marca, BLUEPRINT_MAX.marca),
+    modelo: clampUtf8(record.modelo, BLUEPRINT_MAX.modelo),
+    ubicacionActual: clampUtf8(
+      record.ubicacionActual,
+      BLUEPRINT_MAX.ubicacionActual
+    ),
+    ubicacionAnterior: clampUtf8(
+      record.ubicacionAnterior,
+      BLUEPRINT_MAX.ubicacionActual
+    ),
+    ubicacionNueva: clampUtf8(
+      record.ubicacionNueva,
+      BLUEPRINT_MAX.ubicacionActual
+    ),
+    estadoActual:
+      record.estadoActual === 'VIGENTE' ||
+      record.estadoActual === 'POR CALIBRAR' ||
+      record.estadoActual === 'VENCIDO'
+        ? record.estadoActual
+        : '',
+    vencimientoCalibracion: clampUtf8(
+      record.vencimientoCalibracion,
+      BLUEPRINT_MAX.fecha
+    ),
+    responsable: clampUtf8(record.responsable, BLUEPRINT_MAX.nombreApellido),
+    dniResponsable: clampUtf8(record.dniResponsable, BLUEPRINT_MAX.dni),
+    createdAt: serverTimestamp(),
+  };
+
+  if (record.matchedBy === 'SERIE' || record.matchedBy === 'SICAL') {
+    payload.matchedBy = record.matchedBy;
+  }
+  if (record.equipmentId) {
+    payload.equipmentId = clampUtf8(
+      record.equipmentId,
+      BLUEPRINT_MAX.equipmentId
+    );
+  }
+  if (record.seccion === 'MASTER' || record.seccion === 'PIPING') {
+    payload.seccion = record.seccion;
+  }
+  if (typeof record.locationUpdated === 'boolean') {
+    payload.locationUpdated = record.locationUpdated;
+  }
+  if (typeof record.alreadyAtDestination === 'boolean') {
+    payload.alreadyAtDestination = record.alreadyAtDestination;
+  }
+  if (typeof record.releasedFromAssignment === 'boolean') {
+    payload.releasedFromAssignment = record.releasedFromAssignment;
+  }
+  if (record.previousResponsable) {
+    payload.previousResponsable = clampUtf8(
+      record.previousResponsable,
+      BLUEPRINT_MAX.nombreApellido
+    );
+  }
+  if (record.previousDni) {
+    payload.previousDni = clampUtf8(record.previousDni, BLUEPRINT_MAX.dni);
+  }
+  if (typeof record.matchCount === 'number' && Number.isFinite(record.matchCount)) {
+    payload.matchCount = Math.max(0, Math.round(record.matchCount));
+  }
+  if (actor?.uid) {
+    payload.scannedByUid = clampUtf8(actor.uid, BLUEPRINT_MAX.equipmentId);
+  }
+  if (actor?.email) {
+    payload.scannedByEmail = clampUtf8(
+      normalizeEmail(actor.email),
+      BLUEPRINT_MAX.email
+    );
+  }
+  if (actor?.displayName) {
+    payload.scannedByName = clampUtf8(
+      actor.displayName,
+      BLUEPRINT_MAX.displayName
+    );
+  }
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const existingSnap = await tx.get(ref);
+      if (existingSnap.exists()) {
+        return {
+          created: false,
+          existing: parseBarcodeScanDoc(
+            existingSnap.id,
+            existingSnap.data() as Record<string, unknown>
+          ),
+        };
+      }
+      tx.set(ref, payload);
+      return { created: true };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteBarcodeScanByEquipmentIdFromFirestore(
+  equipmentId: string
+): Promise<boolean> {
+  if (!equipmentId.trim()) return false;
+  const docId = barcodeScanDocIdForEquipment(equipmentId);
+  const path = `workspaces/${WORKSPACE_ID}/barcodeScans/${docId}`;
+  const ref = doc(db, 'workspaces', WORKSPACE_ID, 'barcodeScans', docId);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return false;
+    await deleteDoc(ref);
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearBarcodeScansInFirestore(
+  knownIds: string[] = []
+): Promise<void> {
+  const path = `workspaces/${WORKSPACE_ID}/barcodeScans`;
+  const refsById = new Map<string, DocumentReference>();
+  const colRef = collection(db, 'workspaces', WORKSPACE_ID, 'barcodeScans');
+  try {
+    const snap = await getDocs(
+      query(colRef, where('workspaceId', '==', WORKSPACE_ID))
+    );
+    snap.docs.forEach((d) => {
+      refsById.set(d.id, d.ref);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+
+  knownIds.forEach((id) => {
+    const safeId = sanitizeDocId(id, 'scan');
+    if (!refsById.has(safeId)) {
+      refsById.set(
+        safeId,
+        doc(db, 'workspaces', WORKSPACE_ID, 'barcodeScans', safeId)
       );
     }
   });

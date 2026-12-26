@@ -284,6 +284,55 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBarcodeScan(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'scannedAtIso', 'scannedCode', 'status',
+          'codigoSical', 'serie', 'descripcion', 'marca', 'modelo',
+          'ubicacionActual', 'ubicacionAnterior', 'ubicacionNueva',
+          'estadoActual', 'vencimientoCalibracion', 'responsable',
+          'dniResponsable', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'scannedAtIso', 'scannedCode', 'status', 'matchedBy',
+          'equipmentId', 'seccion', 'codigoSical', 'serie', 'descripcion',
+          'marca', 'modelo', 'ubicacionActual', 'ubicacionAnterior',
+          'ubicacionNueva', 'locationUpdated', 'alreadyAtDestination',
+          'releasedFromAssignment', 'estadoActual', 'vencimientoCalibracion',
+          'responsable', 'dniResponsable', 'previousResponsable', 'previousDni',
+          'matchCount', 'scannedByUid', 'scannedByEmail', 'scannedByName',
+          'createdAt'
+        ])
+        && isValidId(data.workspaceId)
+        && data.scannedAtIso is string && data.scannedAtIso.size() >= 1 && data.scannedAtIso.size() <= 40
+        && data.scannedCode is string && data.scannedCode.size() >= 1 && data.scannedCode.size() <= 160
+        && data.status in ['FOUND', 'NOT_FOUND']
+        && (!('matchedBy' in data) || data.matchedBy in ['SERIE', 'SICAL'])
+        && (!('equipmentId' in data) || (data.equipmentId is string && data.equipmentId.size() <= 128))
+        && (!('seccion' in data) || data.seccion in ['MASTER', 'PIPING'])
+        && data.codigoSical is string && data.codigoSical.size() <= 120
+        && data.serie is string && data.serie.size() <= 120
+        && data.descripcion is string && data.descripcion.size() <= 300
+        && data.marca is string && data.marca.size() <= 120
+        && data.modelo is string && data.modelo.size() <= 120
+        && data.ubicacionActual is string && data.ubicacionActual.size() <= 120
+        && data.ubicacionAnterior is string && data.ubicacionAnterior.size() <= 120
+        && data.ubicacionNueva is string && data.ubicacionNueva.size() <= 120
+        && (!('locationUpdated' in data) || data.locationUpdated is bool)
+        && (!('alreadyAtDestination' in data) || data.alreadyAtDestination is bool)
+        && (!('releasedFromAssignment' in data) || data.releasedFromAssignment is bool)
+        && data.estadoActual in ['', 'VIGENTE', 'POR CALIBRAR', 'VENCIDO']
+        && data.vencimientoCalibracion is string && data.vencimientoCalibracion.size() <= 20
+        && data.responsable is string && data.responsable.size() <= 200
+        && data.dniResponsable is string && data.dniResponsable.size() <= 30
+        && (!('previousResponsable' in data) || (data.previousResponsable is string && data.previousResponsable.size() <= 200))
+        && (!('previousDni' in data) || (data.previousDni is string && data.previousDni.size() <= 30))
+        && (!('matchCount' in data) || (data.matchCount is number && data.matchCount >= 0))
+        && (!('scannedByUid' in data) || (data.scannedByUid is string && data.scannedByUid.size() <= 128))
+        && (!('scannedByEmail' in data) || (data.scannedByEmail is string && data.scannedByEmail.size() <= 254))
+        && (!('scannedByName' in data) || (data.scannedByName is string && data.scannedByName.size() <= 160))
+        && data.createdAt is timestamp;
+    }
+
     function isAuthorizedReaderDoc() {
       return exists(/databases/$(database)/documents/authorizedUsers/$(userEmail()));
     }
@@ -404,6 +453,19 @@ service cloud.firestore {
         && (existing().status == 'PENDING' || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Shared Workspace Barcode Verification Session ---
+    match /workspaces/{workspaceId}/barcodeScans/{scanId} {
+      allow read: if isSignedIn() && isValidId(workspaceId);
+      allow create: if isSignedIn()
+        && isValidId(workspaceId)
+        && isValidId(scanId)
+        && isValidBarcodeScan(incoming())
+        && incoming().workspaceId == workspaceId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(scanId);
     }
 
     // --- Shared Workspace & All Subcollections ---

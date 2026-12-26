@@ -105,10 +105,13 @@ import {
   BOOTSTRAP_ADMIN_EMAIL,
   classifyEquipmentChange,
   clearAuditLogsInFirestore,
+  clearBarcodeScansInFirestore,
+  deleteBarcodeScanByEquipmentIdFromFirestore,
   deleteEquipmentFromFirestore,
   deleteMultipleEquipmentFromFirestore,
   deletePersonnelFromFirestore,
   deleteSampleEquipmentFromFirestore,
+  getBarcodeScanByEquipmentId,
   initializeUserAndCheckAccess,
   isSampleEquipmentCode,
   logEquipmentAuditEvent,
@@ -116,12 +119,14 @@ import {
   rejectAccessRequest,
   removeAuthorizedMember,
   sanitizeDocId,
+  saveBarcodeScanToFirestore,
   saveEquipmentToFirestore,
   savePersonnelToFirestore,
   submitAccessRequest,
   subscribeToAccessRequests,
   subscribeToAuditLogs,
   subscribeToAuthorizedUsers,
+  subscribeToBarcodeScans,
   subscribeToEquipment,
   subscribeToOwnAuthorizedMember,
   subscribeToPersonnel,
@@ -141,30 +146,8 @@ const LEGACY_STORAGE_KEYS = [
 ];
 const LOCAL_PERSONNEL_KEY = 'control_equipos_personal_v3';
 const CLOUD_MIGRATED_KEY = 'sepcon_cloud_migrated_v1';
-const SCAN_HISTORY_STORAGE_KEY = 'sepcon_scan_history_v1';
 const SCAN_DESTINATION_STORAGE_KEY = 'sepcon_scan_destination_v1';
 const SCAN_AUTO_UPDATE_STORAGE_KEY = 'sepcon_scan_auto_update_v1';
-
-function loadStoredScanHistory(): BarcodeScanRecord[] {
-  try {
-    const raw = localStorage.getItem(SCAN_HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (r): r is BarcodeScanRecord =>
-        typeof r === 'object' &&
-        r !== null &&
-        typeof (r as BarcodeScanRecord).id === 'string' &&
-        typeof (r as BarcodeScanRecord).scannedCode === 'string' &&
-        typeof (r as BarcodeScanRecord).scannedAtIso === 'string' &&
-        ((r as BarcodeScanRecord).status === 'FOUND' ||
-          (r as BarcodeScanRecord).status === 'NOT_FOUND')
-    );
-  } catch {
-    return [];
-  }
-}
 
 function loadStoredScanDestination(): ScanDestinationLocation {
   try {
@@ -404,9 +387,8 @@ export default function App() {
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [pipingFilters, setPipingFilters] =
     useState<FilterState>(INITIAL_FILTERS);
-  const [scanHistory, setScanHistory] = useState<BarcodeScanRecord[]>(() =>
-    loadStoredScanHistory()
-  );
+  const [scanHistory, setScanHistory] = useState<BarcodeScanRecord[]>([]);
+  const [barcodeScansSynced, setBarcodeScansSynced] = useState(false);
   const [scanDestination, setScanDestination] =
     useState<ScanDestinationLocation>(() => loadStoredScanDestination());
   const [scanAutoUpdate, setScanAutoUpdate] = useState<boolean>(() =>
@@ -475,14 +457,6 @@ export default function App() {
 
   useEffect(() => {
     scanHistoryRef.current = scanHistory;
-    try {
-      localStorage.setItem(
-        SCAN_HISTORY_STORAGE_KEY,
-        JSON.stringify(scanHistory)
-      );
-    } catch {
-      // Ignore storage quota or privacy-mode errors
-    }
   }, [scanHistory]);
 
   useEffect(() => {
@@ -505,29 +479,49 @@ export default function App() {
   }, [scanAutoUpdate]);
 
   const removeAssignedFromScanHistory = useCallback(
-    (equipment: EquipmentItem) => {
-      const existsInSession = scanHistoryRef.current.some(
+    async (equipment: EquipmentItem) => {
+      const existsLocally = scanHistoryRef.current.some(
         (r) => r.status === 'FOUND' && r.equipmentId === equipment.id
       );
-      if (!existsInSession) return;
-      const nextHistory = scanHistoryRef.current.filter(
-        (r) => !(r.status === 'FOUND' && r.equipmentId === equipment.id)
-      );
-      scanHistoryRef.current = nextHistory;
-      setScanHistory(nextHistory);
-      const serieLabel =
-        equipment.serie.trim() || equipment.codigoSical.trim() || 'S/N';
-      showToast(
-        `Equipo ${serieLabel} retirado de la lista de pistoleo por asignación`
-      );
+      if (existsLocally) {
+        const nextHistory = scanHistoryRef.current.filter(
+          (r) => !(r.status === 'FOUND' && r.equipmentId === equipment.id)
+        );
+        scanHistoryRef.current = nextHistory;
+        setScanHistory(nextHistory);
+      }
+
+      try {
+        const deletedRemotely =
+          await deleteBarcodeScanByEquipmentIdFromFirestore(equipment.id);
+        if (existsLocally || deletedRemotely) {
+          const serieLabel =
+            equipment.serie.trim() || equipment.codigoSical.trim() || 'S/N';
+          showToast(
+            `Equipo ${serieLabel} retirado de la lista de pistoleo por asignación`
+          );
+        }
+      } catch (err) {
+        setCloudError(
+          formatCloudWriteError(
+            'retirar el equipo de la lista de pistoleo',
+            err
+          )
+        );
+      }
     },
     [showToast]
   );
 
-  // Also evict items from the persisted scan session when a real-time Firestore
-  // update reflects that the equipment was assigned from another session/device.
+  // Also evict items from the shared Firestore scan session when a real-time
+  // update reflects that the equipment was assigned externally.
   useEffect(() => {
-    if (!equipmentSynced || scanHistory.length === 0 || items.length === 0) {
+    if (
+      !equipmentSynced ||
+      !barcodeScansSynced ||
+      scanHistory.length === 0 ||
+      items.length === 0
+    ) {
       return;
     }
     const nowMs = Date.now();
@@ -561,16 +555,20 @@ export default function App() {
     if (toRemove.length === 0) return;
     const removeIds = new Set(toRemove.map((t) => t.id));
     const nextHistory = scanHistory.filter(
-      (r) => !(r.status === 'FOUND' && r.equipmentId && removeIds.has(r.equipmentId))
+      (r) =>
+        !(r.status === 'FOUND' && r.equipmentId && removeIds.has(r.equipmentId))
     );
     scanHistoryRef.current = nextHistory;
     setScanHistory(nextHistory);
     toRemove.forEach((t) => {
+      void deleteBarcodeScanByEquipmentIdFromFirestore(t.id).catch(() => {
+        // Ignore deletion race when another machine removes it first
+      });
       showToast(
         `Equipo ${t.label} retirado de la lista de pistoleo por asignación`
       );
     });
-  }, [equipmentSynced, items, scanHistory, showToast]);
+  }, [equipmentSynced, barcodeScansSynced, items, scanHistory, showToast]);
 
   const requestActionConfirmation = useCallback(
     (params: {
@@ -679,7 +677,11 @@ export default function App() {
 
   // Real-time Firestore subscriptions when authorized
   useEffect(() => {
-    if (!user || !isAuthorized || !user.email) return;
+    if (!user || !isAuthorized || !user.email) {
+      setScanHistory([]);
+      setBarcodeScansSynced(false);
+      return;
+    }
 
     const isAdmin = userRole === 'ADMIN';
     const unsubs = [
@@ -691,6 +693,10 @@ export default function App() {
       subscribeToPersonnel(user.email, isAdmin, (nextPersonnel) => {
         setPersonnel(nextPersonnel);
         setPersonnelSynced(true);
+      }),
+      subscribeToBarcodeScans((nextScans) => {
+        setScanHistory(nextScans);
+        setBarcodeScansSynced(true);
       }),
     ];
 
@@ -1036,6 +1042,26 @@ export default function App() {
       );
     }
   };
+
+  const handleCheckExistingBarcodeScan = useCallback(
+    async (equipmentId: string): Promise<BarcodeScanRecord | null> => {
+      return getBarcodeScanByEquipmentId(equipmentId);
+    },
+    []
+  );
+
+  const handleAddBarcodeScan = useCallback(
+    async (
+      record: BarcodeScanRecord
+    ): Promise<{ created: boolean; existing?: BarcodeScanRecord }> => {
+      return saveBarcodeScanToFirestore(record, {
+        uid: user?.uid,
+        email: user?.email,
+        displayName: user?.displayName || user?.email?.split('@')[0],
+      });
+    },
+    [user]
+  );
 
   if (authLoading || !user || !isAuthorized) {
     return (
@@ -2011,10 +2037,10 @@ export default function App() {
     const uniqueCount = scanHistory.filter((r) => r.status === 'FOUND').length;
     return requestActionConfirmation({
       variant: 'danger',
-      badgeLabel: 'Nueva Sesión de Pistoleo',
+      badgeLabel: 'Nueva Sesión Compartida',
       title: '¿Limpiar lista e iniciar nueva sesión?',
       detail:
-        'Se vaciará el historial de conteo de esta sesión y se reiniciará la detección de duplicados. No se eliminará ningún equipo de la base de datos.',
+        'Se vaciará el historial de conteo en la nube y se reiniciará la detección de duplicados en todas las computadoras conectadas. No se eliminará ningún equipo del inventario.',
       meta: [
         {
           label: 'Equipos únicos en sesión',
@@ -2030,6 +2056,14 @@ export default function App() {
       confirmLabel: 'Limpiar lista',
       submittingLabel: 'Limpiando...',
       execute: async () => {
+        const ok = await runCloudWrite(
+          'limpiar la lista de pistoleo',
+          clearBarcodeScansInFirestore(
+            scanHistoryRef.current.map((r) => r.id)
+          )
+        );
+        if (!ok) return false;
+        scanHistoryRef.current = [];
         setScanHistory([]);
         return true;
       },
@@ -2630,7 +2664,8 @@ export default function App() {
               autoUpdateLocation={scanAutoUpdate}
               onDestinationChange={setScanDestination}
               onAutoUpdateChange={setScanAutoUpdate}
-              onAddScan={(rec) => setScanHistory((prev) => [rec, ...prev])}
+              onCheckExistingScan={handleCheckExistingBarcodeScan}
+              onAddScan={handleAddBarcodeScan}
               onClearHistory={handleClearScanHistoryWithConfirm}
               onUpdateEquipmentLocation={handleScanLocationUpdate}
               onSelectEquipment={handleSelectItem}
