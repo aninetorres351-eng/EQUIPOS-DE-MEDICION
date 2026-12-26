@@ -1293,6 +1293,38 @@ export async function moveEquipmentSectionInFirestore(
   return uniqueIds.length;
 }
 
+export async function updateEquipmentLocationOnScanInFirestore(
+  id: string,
+  newLocation: string,
+  wasAssigned: boolean,
+  nextEstado2: string
+): Promise<void> {
+  const safeId = sanitizeDocId(id, 'eq');
+  const path = `workspaces/${WORKSPACE_ID}/equipment/${safeId}`;
+  const ref = doc(db, 'workspaces', WORKSPACE_ID, 'equipment', safeId);
+  const resolvedLocation = validUbicacion(newLocation);
+
+  const patch: Record<string, unknown> = {
+    ubicacionActual: resolvedLocation,
+    estadoActual2: clampStr(nextEstado2, BLUEPRINT_MAX.estadoActual2),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (wasAssigned) {
+    patch.dni = '';
+    patch.nombreApellido = '';
+    patch.cargo = '';
+    patch.area = '';
+    patch.fechaAsignacion = '';
+  }
+
+  try {
+    await updateDoc(ref, patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function savePersonnelToFirestore(
   person: PersonnelMember,
   isNew: boolean,

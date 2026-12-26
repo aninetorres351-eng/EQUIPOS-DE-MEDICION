@@ -25,6 +25,7 @@ import {
   PackageCheck,
   Plus,
   QrCode,
+  ScanBarcode,
   Share2,
   Trash2,
   Truck,
@@ -41,6 +42,10 @@ import {
 import { AuditHistoryView } from './components/AuditHistoryView';
 import { AuthGate } from './components/AuthGate';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
+import {
+  BarcodeVerificationView,
+  ScanDestinationLocation,
+} from './components/BarcodeVerificationView';
 import { BulkPdfUploadModal } from './components/BulkPdfUploadModal';
 import { CalibrationView } from './components/CalibrationView';
 import { EquipmentDrawer } from './components/EquipmentDrawer';
@@ -69,6 +74,7 @@ import {
 import {
   AuditAction,
   AuditLogEntry,
+  BarcodeScanRecord,
   EquipmentItem,
   EquipmentSection,
   FilterState,
@@ -118,6 +124,7 @@ import {
   subscribeToPersonnel,
   subscribeToWorkspace,
   TeamRole,
+  updateEquipmentLocationOnScanInFirestore,
   updateMemberHistoryPermission,
   upsertImportedEquipmentToFirestore,
   WorkspaceDoc,
@@ -267,6 +274,12 @@ const NAV_ITEMS: {
     icon: Folder,
   },
   {
+    id: 'verificacion',
+    label: 'Verificación / Pistoleo',
+    breadcrumb: 'Verificación / Pistoleo',
+    icon: ScanBarcode,
+  },
+  {
     id: 'calibraciones',
     label: 'Calibraciones',
     breadcrumb: 'Control de Calibraciones',
@@ -330,6 +343,10 @@ export default function App() {
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [pipingFilters, setPipingFilters] =
     useState<FilterState>(INITIAL_FILTERS);
+  const [scanHistory, setScanHistory] = useState<BarcodeScanRecord[]>([]);
+  const [scanDestination, setScanDestination] =
+    useState<ScanDestinationLocation>('ALMACEN');
+  const [scanAutoUpdate, setScanAutoUpdate] = useState<boolean>(true);
   const [sortConfig, setSortConfig] = useState<SortConfig>({
     key: 'indice',
     direction: 'asc',
@@ -1735,6 +1752,74 @@ export default function App() {
     });
   };
 
+  const handleScanLocationUpdate = async (
+    equipment: EquipmentItem,
+    newLocation: ScanDestinationLocation
+  ): Promise<{ updated: boolean; releasedFromAssignment: boolean }> => {
+    const previousLocation = String(equipment.ubicacionActual || '')
+      .trim()
+      .toUpperCase();
+    const wasAssigned =
+      equipment.dni.trim() !== '' || equipment.nombreApellido.trim() !== '';
+
+    // Skip redundant Firestore write if already in destination and not assigned
+    if (!wasAssigned && previousLocation === newLocation) {
+      return { updated: false, releasedFromAssignment: false };
+    }
+
+    const nextEstado2 = inferEstado2(equipment.estadoActual, newLocation);
+    await updateEquipmentLocationOnScanInFirestore(
+      equipment.id,
+      newLocation,
+      wasAssigned,
+      nextEstado2
+    );
+
+    recordAudit({
+      action: wasAssigned ? 'DEVOLUCION' : 'EDICION',
+      equipmentId: equipment.id,
+      codigoSical: equipment.codigoSical,
+      equipmentDescription: equipment.descripcion,
+      equipmentSerie: equipment.serie,
+      custodianName: wasAssigned ? equipment.nombreApellido : undefined,
+      custodianDni: wasAssigned ? equipment.dni : undefined,
+      details: wasAssigned
+        ? `Verificación / Pistoleo: equipo liberado de ${equipment.nombreApellido || 'asignación'} y actualizado de ${previousLocation || 'ASIGNADO'} a ${newLocation} (En stock)`
+        : `Verificación / Pistoleo: ubicación actualizada de ${previousLocation || '—'} a ${newLocation}`,
+    });
+
+    return { updated: true, releasedFromAssignment: wasAssigned };
+  };
+
+  const handleClearScanHistoryWithConfirm = async (): Promise<boolean> => {
+    const uniqueCount = scanHistory.filter((r) => r.status === 'FOUND').length;
+    return requestActionConfirmation({
+      variant: 'danger',
+      badgeLabel: 'Nueva Sesión de Pistoleo',
+      title: '¿Limpiar lista e iniciar nueva sesión?',
+      detail:
+        'Se vaciará el historial de conteo de esta sesión y se reiniciará la detección de duplicados. No se eliminará ningún equipo de la base de datos.',
+      meta: [
+        {
+          label: 'Equipos únicos en sesión',
+          value: String(uniqueCount),
+          mono: true,
+        },
+        {
+          label: 'Total registros en lista',
+          value: String(scanHistory.length),
+          mono: true,
+        },
+      ],
+      confirmLabel: 'Limpiar lista',
+      submittingLabel: 'Limpiando...',
+      execute: async () => {
+        setScanHistory([]);
+        return true;
+      },
+    });
+  };
+
   const currentNav =
     visibleNavItems.find((n) => n.id === activeTab) || visibleNavItems[0];
   const pendingRequestsCount = accessRequests.filter(
@@ -2093,6 +2178,7 @@ export default function App() {
           )}
 
           {/* Dynamic Interactive 4-Column KPI Filter Cards */}
+          {activeTab !== 'verificacion' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {/* 1. Total Equipos (#38bdf8 Cyan) */}
             <button
@@ -2278,6 +2364,7 @@ export default function App() {
               </div>
             </button>
           </div>
+          )}
 
           {/* Active Workspace View */}
           {(activeTab === 'inventario' || activeTab === 'piping') && (
@@ -2316,6 +2403,21 @@ export default function App() {
               }}
               onReturnToWarehouse={handleReturnToWarehouse}
               onPreviewPdf={(eq) => setPdfPreviewState({ equipment: eq })}
+            />
+          )}
+
+          {activeTab === 'verificacion' && (
+            <BarcodeVerificationView
+              items={items}
+              scanHistory={scanHistory}
+              destinationLocation={scanDestination}
+              autoUpdateLocation={scanAutoUpdate}
+              onDestinationChange={setScanDestination}
+              onAutoUpdateChange={setScanAutoUpdate}
+              onAddScan={(rec) => setScanHistory((prev) => [rec, ...prev])}
+              onClearHistory={handleClearScanHistoryWithConfirm}
+              onUpdateEquipmentLocation={handleScanLocationUpdate}
+              onSelectEquipment={handleSelectItem}
             />
           )}
 

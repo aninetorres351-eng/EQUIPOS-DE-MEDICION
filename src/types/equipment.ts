@@ -90,6 +90,7 @@ export interface PersonnelMember {
 export type ViewTab =
   | 'inventario'
   | 'piping'
+  | 'verificacion'
   | 'calibraciones'
   | 'guias'
   | 'almacen'
@@ -147,4 +148,33 @@ export type SortDirection = 'asc' | 'desc';
 export interface SortConfig {
   key: keyof EquipmentItem | 'dg';
   direction: SortDirection;
+}
+
+export interface BarcodeScanRecord {
+  id: string;
+  scannedAtIso: string;
+  scannedCode: string;
+  status: 'FOUND' | 'NOT_FOUND';
+  matchedBy?: 'SERIE' | 'SICAL';
+  equipmentId?: string;
+  seccion?: EquipmentSection;
+  codigoSical: string;
+  serie: string;
+  descripcion: string;
+  marca: string;
+  modelo: string;
+  ubicacionActual: string;
+  ubicacionAnterior: string;
+  ubicacionNueva: string;
+  locationUpdated?: boolean;
+  alreadyAtDestination?: boolean;
+  releasedFromAssignment?: boolean;
+  estadoActual: EstadoActual | '';
+  vencimientoCalibracion: string;
+  responsable: string;
+  dniResponsable: string;
+  previousResponsable?: string;
+  previousDni?: string;
+  duplicateInSession?: boolean;
+  matchCount?: number;
 }

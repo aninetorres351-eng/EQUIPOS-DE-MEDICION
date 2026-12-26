@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import {
   AuditLogEntry,
+  BarcodeScanRecord,
   EquipmentItem,
   PersonnelMember,
 } from '../types/equipment';
@@ -1338,4 +1339,157 @@ export async function exportAuditLogsExcel(
   ws.getColumn(9).width = 56;
 
   await downloadWorkbook(workbook, `historial_movimientos_${dateIso}.xlsx`);
+}
+
+export async function exportBarcodeVerificationExcel(
+  records: BarcodeScanRecord[]
+): Promise<void> {
+  const { dateIso, display } = getTimestampStrings();
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'SEPCON - Control de Equipos y Calibración';
+  workbook.created = new Date();
+
+  const ws = workbook.addWorksheet('Conteo Pistoleo');
+  const headers = [
+    'N°',
+    'Hora de Escaneo',
+    'Código Escaneado',
+    'Resultado',
+    'Sección',
+    'Código SICAL',
+    'N° de Serie',
+    'Descripción del Equipo',
+    'Marca / Modelo',
+    'Ubicación Anterior',
+    'Nueva Ubicación',
+    'Estado Calibración',
+    'Vencimiento',
+    'Responsable',
+  ];
+
+  const foundCount = records.filter((r) => r.status === 'FOUND').length;
+  const updatedCount = records.filter((r) => r.locationUpdated).length;
+  const missingCount = records.length - foundCount;
+
+  const headerRowIdx = addReportBanner(
+    ws,
+    'VERIFICACIÓN / PISTOLEO — CONTEO DE SESIÓN',
+    `Generado: ${display}  |  Total únicos verificados: ${foundCount}  |  Ubicaciones actualizadas: ${updatedCount}  |  No registrados: ${missingCount}`,
+    headers.length
+  );
+  styleTableHeader(ws.addRow(headers));
+
+  records.forEach((rec, idx) => {
+    const dt = new Date(rec.scannedAtIso);
+    const timeStr = Number.isNaN(dt.getTime())
+      ? rec.scannedAtIso
+      : dt.toLocaleTimeString('es-PE', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+
+    const isFound = rec.status === 'FOUND';
+    const sectionText = !isFound
+      ? '—'
+      : rec.seccion === 'PIPING'
+        ? 'Equipos Piping'
+        : 'Inventario Maestro';
+    const brandModel = isFound
+      ? [rec.marca, rec.modelo].filter(Boolean).join(' / ') || '—'
+      : '—';
+    const vencimiento =
+      isFound && rec.vencimientoCalibracion
+        ? formatDateForExcel(rec.vencimientoCalibracion) || '—'
+        : '—';
+    const responsable = isFound
+      ? rec.releasedFromAssignment
+        ? `Liberado a stock (antes: ${rec.previousResponsable || 'Asignado'})`
+        : rec.responsable
+          ? rec.dniResponsable
+            ? `${rec.responsable} (${rec.dniResponsable})`
+            : rec.responsable
+          : 'En stock / Sin asignar'
+      : '—';
+
+    const row = ws.addRow([
+      idx + 1,
+      timeStr,
+      rec.scannedCode,
+      isFound ? 'VERIFICADO' : 'NO REGISTRADO',
+      sectionText,
+      isFound ? rec.codigoSical || '—' : '—',
+      isFound ? rec.serie || '—' : '—',
+      isFound ? rec.descripcion || '—' : 'No encontrado en sistema',
+      brandModel,
+      isFound ? rec.ubicacionAnterior || rec.ubicacionActual || '—' : '—',
+      isFound ? rec.ubicacionNueva || rec.ubicacionActual || '—' : '—',
+      isFound ? rec.estadoActual || '—' : 'NO REGISTRADO',
+      vencimiento,
+      responsable,
+    ]);
+    row.height = 22;
+
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        color: { argb: COLORS.textDark },
+      };
+      cell.border = THIN_BORDER;
+      if (idx % 2 === 1) {
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: COLORS.zebraBg },
+        };
+      }
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal:
+          colNumber === 1 ||
+          colNumber === 2 ||
+          colNumber === 4 ||
+          colNumber === 10 ||
+          colNumber === 11 ||
+          colNumber === 12 ||
+          colNumber === 13
+            ? 'center'
+            : 'left',
+        wrapText: colNumber === 8 || colNumber === 14,
+      };
+    });
+
+    const resultCell = row.getCell(4);
+    applySemanticBadge(resultCell, isFound ? 'green' : 'red');
+
+    if (isFound && rec.locationUpdated) {
+      applySemanticBadge(row.getCell(11), 'blue');
+    }
+
+    const statusCell = row.getCell(12);
+    if (!isFound || rec.estadoActual === 'VENCIDO') {
+      applySemanticBadge(statusCell, 'red');
+    } else if (rec.estadoActual === 'POR CALIBRAR') {
+      applySemanticBadge(statusCell, 'amber');
+    } else if (rec.estadoActual === 'VIGENTE') {
+      applySemanticBadge(statusCell, 'green');
+    }
+  });
+
+  ws.views = [{ state: 'frozen', ySplit: headerRowIdx }];
+  ws.autoFilter = {
+    from: { row: headerRowIdx, column: 1 },
+    to: { row: headerRowIdx, column: headers.length },
+  };
+  autoFitColumns(ws, headerRowIdx, 10, 48);
+  ws.getColumn(1).width = 6;
+  ws.getColumn(2).width = 16;
+  ws.getColumn(3).width = 22;
+  ws.getColumn(8).width = 38;
+  ws.getColumn(10).width = 18;
+  ws.getColumn(11).width = 18;
+  ws.getColumn(14).width = 32;
+
+  await downloadWorkbook(workbook, `verificacion_pistoleo_${dateIso}.xlsx`);
 }
