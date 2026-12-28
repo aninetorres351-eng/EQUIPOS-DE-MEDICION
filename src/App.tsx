@@ -94,6 +94,7 @@ import {
   getEquipmentAvailability,
   getLocationOptions,
   inferEstado2,
+  inferEstadoFromVencimiento,
 } from './utils/equipmentHelpers';
 import { exportFullSystemBackup } from './utils/backupService';
 import { exportMasterEquipmentExcel } from './utils/excelExport';
@@ -1161,14 +1162,30 @@ export default function App() {
     }
     const hasAssignee =
       rawSaved.dni.trim() !== '' || rawSaved.nombreApellido.trim() !== '';
-    const saved: EquipmentItem =
+    const resolvedEstado = rawSaved.vencimientoCalibracion.trim()
+      ? inferEstadoFromVencimiento(rawSaved.vencimientoCalibracion)
+      : rawSaved.estadoActual;
+    const resolvedUbicacion: UbicacionActual =
       hasAssignee && rawSaved.ubicacionActual !== 'ASIGNADO'
-        ? {
-            ...rawSaved,
-            ubicacionActual: 'ASIGNADO',
-            estadoActual2: inferEstado2(rawSaved.estadoActual, 'ASIGNADO'),
-          }
-        : rawSaved;
+        ? 'ASIGNADO'
+        : rawSaved.ubicacionActual;
+    const prevAutoEstado2 = inferEstado2(
+      rawSaved.estadoActual,
+      rawSaved.ubicacionActual
+    );
+    const shouldSyncEstado2 =
+      resolvedUbicacion !== rawSaved.ubicacionActual ||
+      (resolvedEstado !== rawSaved.estadoActual &&
+        (rawSaved.estadoActual2.trim() === '' ||
+          rawSaved.estadoActual2.trim().toUpperCase() === prevAutoEstado2));
+    const saved: EquipmentItem = {
+      ...rawSaved,
+      estadoActual: resolvedEstado,
+      ubicacionActual: resolvedUbicacion,
+      estadoActual2: shouldSyncEstado2
+        ? inferEstado2(resolvedEstado, resolvedUbicacion)
+        : rawSaved.estadoActual2,
+    };
     const creatingNew = isNewItem;
     const prev = creatingNew ? undefined : items.find((i) => i.id === saved.id);
     const change = !creatingNew && prev ? classifyEquipmentChange(prev, saved) : null;

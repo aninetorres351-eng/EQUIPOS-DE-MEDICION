@@ -33,6 +33,7 @@ import {
 } from '../types/equipment';
 import {
   inferEstado2,
+  inferEstadoFromVencimiento,
   matchImportedEquipmentList,
   normalizeSerieKey,
 } from './equipmentHelpers';
@@ -325,6 +326,26 @@ export function buildEquipmentFields(
     ? 'ASIGNADO'
     : validUbicacion(item.ubicacionActual);
 
+  const cleanVencimiento = clampStr(
+    item.vencimientoCalibracion,
+    BLUEPRINT_MAX.fecha
+  );
+  const storedEstado = validEstado(item.estadoActual);
+  const resolvedEstado: EstadoActual = cleanVencimiento.trim()
+    ? inferEstadoFromVencimiento(cleanVencimiento)
+    : storedEstado;
+  const rawEstado2 = clampStr(item.estadoActual2, BLUEPRINT_MAX.estadoActual2);
+  const resolvedEstado2 =
+    resolvedEstado !== storedEstado &&
+    (rawEstado2.trim() === '' ||
+      rawEstado2.trim().toUpperCase() ===
+        inferEstado2(storedEstado, resolvedUbicacion))
+      ? clampStr(
+          inferEstado2(resolvedEstado, resolvedUbicacion),
+          BLUEPRINT_MAX.estadoActual2
+        )
+      : rawEstado2;
+
   return {
     workspaceId: WORKSPACE_ID,
     allowedEmails: ensureAllowedEmailsList(allowedEmails),
@@ -341,12 +362,9 @@ export function buildEquipmentFields(
     modelo: clampStr(item.modelo, BLUEPRINT_MAX.modelo),
     frecuenciaCalibracion: validFreq(item.frecuenciaCalibracion),
     fechaCalibracion: clampStr(item.fechaCalibracion, BLUEPRINT_MAX.fecha),
-    vencimientoCalibracion: clampStr(
-      item.vencimientoCalibracion,
-      BLUEPRINT_MAX.fecha
-    ),
-    estadoActual: validEstado(item.estadoActual),
-    estadoActual2: clampStr(item.estadoActual2, BLUEPRINT_MAX.estadoActual2),
+    vencimientoCalibracion: cleanVencimiento,
+    estadoActual: resolvedEstado,
+    estadoActual2: resolvedEstado2,
     certificado: clampStr(item.certificado, BLUEPRINT_MAX.certificado),
     grEnvio: clampStr(item.grEnvio, BLUEPRINT_MAX.grEnvio),
     fechaEnvio: clampStr(item.fechaEnvio, BLUEPRINT_MAX.fecha),
@@ -634,6 +652,25 @@ export function subscribeToEquipment(
         const isAssigned =
           cleanDni.trim() !== '' || cleanNombre.trim() !== '';
 
+        const resolvedUbicacion = isAssigned
+          ? 'ASIGNADO'
+          : validUbicacion(data.ubicacionActual);
+        const vencimientoCalibracion = String(
+          data.vencimientoCalibracion || ''
+        );
+        const storedEstado = validEstado(data.estadoActual);
+        const estadoActual: EstadoActual = vencimientoCalibracion.trim()
+          ? inferEstadoFromVencimiento(vencimientoCalibracion)
+          : storedEstado;
+        const rawEstado2 = String(data.estadoActual2 || '');
+        const estadoActual2 =
+          estadoActual !== storedEstado &&
+          (rawEstado2.trim() === '' ||
+            rawEstado2.trim().toUpperCase() ===
+              inferEstado2(storedEstado, resolvedUbicacion))
+            ? inferEstado2(estadoActual, resolvedUbicacion)
+            : rawEstado2;
+
         return {
           id: d.id,
           indice: Number(data.indice) || 1,
@@ -647,17 +684,15 @@ export function subscribeToEquipment(
           modelo: String(data.modelo || ''),
           frecuenciaCalibracion: validFreq(data.frecuenciaCalibracion),
           fechaCalibracion: String(data.fechaCalibracion || ''),
-          vencimientoCalibracion: String(data.vencimientoCalibracion || ''),
-          estadoActual: validEstado(data.estadoActual),
-          estadoActual2: String(data.estadoActual2 || ''),
+          vencimientoCalibracion,
+          estadoActual,
+          estadoActual2,
           certificado: String(data.certificado || ''),
           grEnvio: String(data.grEnvio || ''),
           fechaEnvio: String(data.fechaEnvio || ''),
           grRecepcion: String(data.grRecepcion || ''),
           fechaRecepcion: String(data.fechaRecepcion || ''),
-          ubicacionActual: isAssigned
-            ? 'ASIGNADO'
-            : validUbicacion(data.ubicacionActual),
+          ubicacionActual: resolvedUbicacion,
           dni: cleanDni,
           nombreApellido: cleanNombre,
           cargo: String(data.cargo || ''),

@@ -115,7 +115,30 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
     const isDifferentItem = prevItemIdRef.current !== nextId;
     prevItemIdRef.current = nextId;
 
-    setForm(item);
+    if (item && item.vencimientoCalibracion.trim()) {
+      const nextEstado = inferEstadoFromVencimiento(
+        item.vencimientoCalibracion
+      );
+      const shouldSyncEstado2 =
+        nextEstado !== item.estadoActual &&
+        (item.estadoActual2.trim() === '' ||
+          item.estadoActual2.trim().toUpperCase() ===
+            inferEstado2(item.estadoActual, item.ubicacionActual));
+      setForm(
+        nextEstado !== item.estadoActual || shouldSyncEstado2
+          ? {
+              ...item,
+              estadoActual: nextEstado,
+              estadoActual2: shouldSyncEstado2
+                ? inferEstado2(nextEstado, item.ubicacionActual)
+                : item.estadoActual2,
+            }
+          : item
+      );
+    } else {
+      setForm(item);
+    }
+
     if (isDifferentItem) {
       setConfirmDelete(false);
       setWasAutoFilled(false);
@@ -138,11 +161,81 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
 
   const dg = calculateDG(form.vencimientoCalibracion);
 
+  const applyCalibrationEstado = (
+    base: EquipmentItem,
+    nextVenc: string
+  ): Pick<EquipmentItem, 'estadoActual' | 'estadoActual2'> => {
+    const nextEstado = inferEstadoFromVencimiento(nextVenc);
+    const shouldSyncEstado2 =
+      base.estadoActual2.trim() === '' ||
+      base.estadoActual2.trim().toUpperCase() ===
+        inferEstado2(base.estadoActual, base.ubicacionActual);
+    return {
+      estadoActual: nextEstado,
+      estadoActual2: shouldSyncEstado2
+        ? inferEstado2(nextEstado, base.ubicacionActual)
+        : base.estadoActual2,
+    };
+  };
+
   const updateField = <K extends keyof EquipmentItem>(
     field: K,
     value: EquipmentItem[K]
   ) => {
-    setForm((prev) => (prev ? { ...prev, [field]: value } : null));
+    setForm((prev) => {
+      if (!prev) return null;
+      if (field === 'vencimientoCalibracion') {
+        const nextVenc = String(value || '');
+        return {
+          ...prev,
+          vencimientoCalibracion: nextVenc,
+          ...applyCalibrationEstado(prev, nextVenc),
+        };
+      }
+      if (field === 'fechaCalibracion') {
+        const nextFecha = String(value || '');
+        if (nextFecha && prev.frecuenciaCalibracion !== 'NO APLICA') {
+          const nextVenc = computeExpirationDate(
+            nextFecha,
+            prev.frecuenciaCalibracion
+          );
+          if (nextVenc) {
+            return {
+              ...prev,
+              fechaCalibracion: nextFecha,
+              vencimientoCalibracion: nextVenc,
+              ...applyCalibrationEstado(prev, nextVenc),
+            };
+          }
+        }
+        return {
+          ...prev,
+          fechaCalibracion: nextFecha,
+        };
+      }
+      if (field === 'frecuenciaCalibracion') {
+        const nextFreq = value as FrecuenciaCalibracion;
+        if (prev.fechaCalibracion && nextFreq !== 'NO APLICA') {
+          const nextVenc = computeExpirationDate(
+            prev.fechaCalibracion,
+            nextFreq
+          );
+          if (nextVenc) {
+            return {
+              ...prev,
+              frecuenciaCalibracion: nextFreq,
+              vencimientoCalibracion: nextVenc,
+              ...applyCalibrationEstado(prev, nextVenc),
+            };
+          }
+        }
+        return {
+          ...prev,
+          frecuenciaCalibracion: nextFreq,
+        };
+      }
+      return { ...prev, [field]: value };
+    });
   };
 
   const handleAutoComputeCalibration = () => {
@@ -382,14 +475,23 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
       ? mappedUbic
       : effectiveLocations[0] || 'ALMACEN';
     const finalUbic = hasAssignee ? 'ASIGNADO' : baseUbic;
-    const nextForm =
-      finalUbic !== form.ubicacionActual
-        ? {
-            ...form,
-            ubicacionActual: finalUbic,
-            estadoActual2: inferEstado2(form.estadoActual, finalUbic),
-          }
-        : form;
+    const finalEstado = form.vencimientoCalibracion.trim()
+      ? inferEstadoFromVencimiento(form.vencimientoCalibracion)
+      : form.estadoActual;
+    const needsEstado2Sync =
+      finalUbic !== form.ubicacionActual ||
+      (finalEstado !== form.estadoActual &&
+        (form.estadoActual2.trim() === '' ||
+          form.estadoActual2.trim().toUpperCase() ===
+            inferEstado2(form.estadoActual, form.ubicacionActual)));
+    const nextForm: EquipmentItem = {
+      ...form,
+      ubicacionActual: finalUbic,
+      estadoActual: finalEstado,
+      estadoActual2: needsEstado2Sync
+        ? inferEstado2(finalEstado, finalUbic)
+        : form.estadoActual2,
+    };
     onSave(nextForm);
   };
 
@@ -710,6 +812,9 @@ export const EquipmentDrawer: React.FC<EquipmentDrawerProps> = ({
                     <option value="POR CALIBRAR">POR CALIBRAR</option>
                     <option value="VENCIDO">VENCIDO</option>
                   </select>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Auto según DG (&lt;0: VENCIDO · 0–30: POR CALIBRAR · &gt;30: VIGENTE)
+                  </p>
                 </div>
 
                 <div className="sm:col-span-2">
